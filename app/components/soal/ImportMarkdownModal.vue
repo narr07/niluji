@@ -22,6 +22,7 @@
 	});
 
 	const toast = useToast();
+	const { unduh } = useTemplateUnduh();
 
 	const filePath = ref("");
 	const fileName = ref("");
@@ -113,7 +114,9 @@
 		if (cached) return cached;
 
 		const imagePath = `${fileDir.value}/gambar/${namaFileGambar}`;
-		const bytes = await invoke<number[]>("read_file_bytes", { path: imagePath });
+		const bytes = await invoke<number[]>("read_file_bytes", { path: imagePath }).catch(() => {
+			throw new Error(`Gambar "${namaFileGambar}" tidak ditemukan. Simpan gambarnya di folder "gambar" di sebelah file .md, lalu impor lagi.`);
+		});
 		const saved = await invoke<{ path: string }>("save_question_image_bytes", { fileName: namaFileGambar, bytes });
 		imageCache.set(namaFileGambar, saved.path);
 		return saved.path;
@@ -196,6 +199,21 @@
 					pastikan folder <code>gambar/</code> ada di sebelah file ini). Cocok untuk file yang sudah pernah
 					diekspor sendiri atau dikirim guru lain lewat USB/chat tanpa perlu lewat GitHub.
 				</p>
+				<div class="flex flex-wrap items-center gap-1 -mt-2 text-sm text-muted">
+					Unduh contoh:
+					<UButton
+						label="Markdown (.md)"
+						variant="link"
+						size="sm"
+						class="px-1"
+						@click="unduh('soal-template.md')" />
+					<UButton
+						label="Markdown + gambar (.zip)"
+						variant="link"
+						size="sm"
+						class="px-1"
+						@click="unduh('soal-template-markdown.zip')" />
+				</div>
 
 				<div
 					class="rounded-lg border-2 border-dashed p-6 text-center transition-colors"

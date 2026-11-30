@@ -25,7 +25,6 @@
 		set: (value) => emit("update:open", value)
 	});
 
-	const toast = useToast();
 	const isWord = computed(() => props.format === "docx");
 	const extension = computed(() => `.${props.format}`);
 
@@ -90,9 +89,8 @@
 		}
 	});
 
-	const notifyTemplateDownload = (name: string) => {
-		toast.add({ title: "Template diunduh", description: `Contoh ${name} sedang diunduh.`, icon: "lucide:download", color: "success" });
-	};
+	const { unduh } = useTemplateUnduh();
+	const contohFolder = computed(() => (isWord.value ? "naskah-soal-word" : "naskah-soal-pdf"));
 
 	const readBytes = async (path: string) => new Uint8Array(await invoke<number[]>("read_file_bytes", { path }));
 
@@ -168,20 +166,21 @@
 					Kunci jawaban boleh berupa file terpisah, bagian kunci di akhir naskah, tanda bintang (<code>*c.</code>)
 					di naskah, atau dipilih sendiri di tabel pratinjau. Semua berjalan tanpa internet.
 				</p>
-				<p v-if="isWord" class="text-sm text-muted -mt-2">
+				<div class="flex flex-wrap items-center gap-1 -mt-2 text-sm text-muted">
 					Belum tahu formatnya? Unduh contoh:
-					<a
-						href="/templates/naskah-soal-word/contoh-naskah-soal.docx"
-						download
-						class="text-primary underline"
-						@click="notifyTemplateDownload('Naskah Soal')">Contoh Naskah Soal.docx</a>
-					·
-					<a
-						href="/templates/naskah-soal-word/contoh-kunci-jawaban.docx"
-						download
-						class="text-primary underline"
-						@click="notifyTemplateDownload('Kunci Jawaban')">Contoh Kunci Jawaban.docx</a>
-				</p>
+					<UButton
+						:label="`Contoh Naskah Soal${extension}`"
+						variant="link"
+						size="sm"
+						class="px-1"
+						@click="unduh(`${contohFolder}/contoh-naskah-soal${extension}`)" />
+					<UButton
+						:label="`Contoh Kunci Jawaban${extension}`"
+						variant="link"
+						size="sm"
+						class="px-1"
+						@click="unduh(`${contohFolder}/contoh-kunci-jawaban${extension}`)" />
+				</div>
 
 				<div
 					class="rounded-lg border-2 border-dashed p-4 transition-colors"

@@ -68,9 +68,7 @@
 	}
 
 	const toast = useToast();
-	const notifyTemplateDownload = (name: string) => {
-		toast.add({ title: "Template diunduh", description: `Contoh ${name} sedang diunduh.`, icon: "lucide:download", color: "success" });
-	};
+	const { unduh } = useTemplateUnduh();
 
 	const backingUp = ref(false);
 	const backups = ref<BackupInfo[]>([]);
@@ -192,11 +190,12 @@
 				<p class="text-xs text-muted mt-2">
 					Atur PIN Export dulu di Pengaturan &gt; Data Sekolah. File hasil export memuat kunci jawaban,
 					jadi jangan unggah soal yang masih akan diujikan ke repo publik.
-					<a
-						href="/templates/contoh-soal-markdown.md"
-						download
-						class="text-primary underline"
-						@click="notifyTemplateDownload('format Markdown')">Unduh contoh format</a>.
+					<UButton
+						label="Unduh contoh format (.zip)"
+						variant="link"
+						size="xs"
+						class="p-0"
+						@click="unduh('soal-template-markdown.zip')" />
 				</p>
 				<UButton
 					icon="lucide:download"

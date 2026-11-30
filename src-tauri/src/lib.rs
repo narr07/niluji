@@ -59,9 +59,14 @@ async fn get_server_info(
 #[tauri::command]
 async fn import_questions(
 	path: String,
-	opts: import::ImportOptions,
-	db: tauri::State<'_, db::Db>
+	mut opts: import::ImportOptions,
+	db: tauri::State<'_, db::Db>,
+	uploads_dir: tauri::State<'_, UploadsDir>
 ) -> Result<import::ImportSummary, String> {
+	for (name, file) in import::find_images_beside(&path, &opts.image_map)? {
+		let saved = uploads::save_image(&uploads_dir.0, &file.to_string_lossy())?;
+		opts.image_map.insert(name, saved.path);
+	}
 	import::import_questions(&db, &path, opts)
 }
 

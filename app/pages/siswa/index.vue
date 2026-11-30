@@ -27,34 +27,7 @@
 	const isTauri = () => typeof window !== "undefined" && !!(window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 
 	const toast = useToast();
-	const notifyTemplateDownload = (format: string) => {
-		toast.add({ title: "Template diunduh", description: `Contoh siswa format ${format} sedang diunduh.`, icon: "lucide:download", color: "success" });
-	};
-
-	const downloadTemplate = (format: "csv" | "xlsx") => {
-		const link = document.createElement("a");
-		link.href = `/templates/siswa-template.${format}`;
-		link.download = `siswa-template.${format}`;
-		document.body.appendChild(link);
-		link.click();
-		document.body.removeChild(link);
-		notifyTemplateDownload(format === "csv" ? "CSV" : "Excel");
-	};
-
-	const templateItems = [
-		[
-			{
-				label: "Template CSV (.csv)",
-				icon: "lucide:file-text",
-				onSelect: () => downloadTemplate("csv")
-			},
-			{
-				label: "Template Excel (.xlsx)",
-				icon: "lucide:file-spreadsheet",
-				onSelect: () => downloadTemplate("xlsx")
-			}
-		]
-	];
+	const templateItems = useTemplateUnduh().menuItems(TEMPLATE_SISWA);
 
 	const students = ref<StudentRecord[]>([]);
 	const online = ref<OnlineStudent[]>([]);

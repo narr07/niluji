@@ -2,7 +2,6 @@
 kelas: 4
 pelajaran: Matematika
 jenis: Contoh Template Import
-diekspor_unix: 1758500000
 ---
 
 ## 1. Pilihan Ganda
@@ -26,14 +25,12 @@ Hasil dari 9 x 6 adalah ....
 - C. 56
 - D. 63
 
-Kunci: D
+Kunci: B
 Skor: 1
 
 ## 3. Pilihan Ganda
 
-![gambar](gambar/soal-3.jpg)
-
-Perhatikan gambar di atas. Pecahan yang ditunjukkan gambar tersebut adalah ....
+Pecahan yang senilai dengan 1/2 adalah ....
 
 - A. 2/8
 - B. 3/9

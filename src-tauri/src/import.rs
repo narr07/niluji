@@ -13,7 +13,9 @@ pub struct ImportSummary {
 	// Baris pilihan ganda yang dilewati karena kurang dari 2 opsi terisi, atau kunci jawabannya
 	// tidak cocok dengan opsi manapun — dilewati (bukan bikin seluruh import gagal), supaya satu
 	// baris bermasalah tidak menghapus soal-soal lain yang sudah benar dalam file yang sama.
-	pub questions_skipped: usize
+	pub questions_skipped: usize,
+	// Nama di kolom gambar yang filenya tidak ditemukan. Soalnya tetap masuk tanpa gambar.
+	pub images_missing: Vec<String>
 }
 
 #[derive(Debug, Serialize)]
@@ -164,7 +166,7 @@ pub(crate) fn read_rows(path: &str) -> Result<(Vec<String>, Vec<Vec<String>>), S
 	match ext.as_str() {
 		"csv" => read_csv_rows(path),
 		"xlsx" | "xls" => read_excel_rows(path),
-		other => Err(format!("Format file .{other} tidak didukung. Gunakan .csv atau .xlsx.")),
+		other => Err(format!("Format file .{other} tidak didukung. Gunakan .csv, .xlsx, atau .xls.")),
 	}
 }
 
@@ -182,6 +184,44 @@ pub struct ImportOptions {
 	pub image_map: std::collections::HashMap<String, String>
 }
 
+const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp"];
+
+// Gambar yang disebut di kolom gambar dicari otomatis di folder file soal dan subfolder "gambar"
+// di sebelahnya (aturan yang sama dengan import Markdown), jadi guru tidak perlu memilih gambar
+// satu per satu. Gambar yang sudah dipilih manual tetap didahulukan. Mengembalikan pasangan
+// (nama di kolom gambar, lokasi file) yang masih perlu disalin ke folder uploads.
+pub fn find_images_beside(path: &str, image_map: &std::collections::HashMap<String, String>) -> Result<Vec<(String, std::path::PathBuf)>, String> {
+	let (headers, rows) = read_rows(path)?;
+	let Some(dir) = Path::new(path).parent() else {
+		return Ok(Vec::new());
+	};
+	let mut beside = std::collections::HashMap::new();
+	for folder in [dir.join("gambar"), dir.to_path_buf()] {
+		let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+		for entry in entries.flatten() {
+			let file = entry.path();
+			let is_image = file.extension().and_then(|e| e.to_str()).is_some_and(|e| IMAGE_EXTENSIONS.contains(&e.to_lowercase().as_str()));
+			if is_image && file.is_file() {
+				if let Some(name) = file.file_name().and_then(|n| n.to_str()) {
+					beside.entry(name.to_string()).or_insert_with(|| file.to_string_lossy().into_owned());
+				}
+			}
+		}
+	}
+
+	let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
+	for row in &rows {
+		let Some(name) = find_column(&headers, row, IMAGE_COLS) else { continue };
+		if resolve_image(image_map, &name).is_some() || found.iter().any(|(n, _)| *n == name) {
+			continue;
+		}
+		if let Some(file) = resolve_image(&beside, &name) {
+			found.push((name, file.into()));
+		}
+	}
+	Ok(found)
+}
+
 pub fn import_questions(db: &Db, path: &str, opts: ImportOptions) -> Result<ImportSummary, String> {
 	let (headers, rows) = read_rows(path)?;
 	let is_essay = opts.question_type == "essay";
@@ -192,6 +232,7 @@ pub fn import_questions(db: &Db, path: &str, opts: ImportOptions) -> Result<Impo
 	let mut subjects_created = 0usize;
 	let mut questions_imported = 0usize;
 	let mut questions_skipped = 0usize;
+	let mut images_missing = Vec::new();
 
 	for (line, row) in rows.iter().enumerate() {
 		let Some(question_text) = find_column(&headers, row, QUESTION_COLS) else {
@@ -233,7 +274,13 @@ pub fn import_questions(db: &Db, path: &str, opts: ImportOptions) -> Result<Impo
 		let class = find_column(&headers, row, CLASS_COLS).or_else(|| opts.default_class.clone());
 		let jenis = find_column(&headers, row, JENIS_COLS).or_else(|| opts.default_jenis.clone());
 		let score: f64 = find_column(&headers, row, SCORE_COLS).and_then(|s| s.parse().ok()).unwrap_or(1.0);
-		let image = find_column(&headers, row, IMAGE_COLS).and_then(|filename| resolve_image(&opts.image_map, &filename));
+		let image = find_column(&headers, row, IMAGE_COLS).and_then(|filename| {
+			let found = resolve_image(&opts.image_map, &filename);
+			if found.is_none() {
+				images_missing.push(filename);
+			}
+			found
+		});
 		let question_type = if is_essay { "essay" } else { "multiple_choice" };
 
 		tx.execute(
@@ -256,7 +303,7 @@ pub fn import_questions(db: &Db, path: &str, opts: ImportOptions) -> Result<Impo
 	}
 
 	tx.commit().map_err(|e| e.to_string())?;
-	Ok(ImportSummary { questions_imported, subjects_created, questions_skipped })
+	Ok(ImportSummary { questions_imported, subjects_created, questions_skipped, images_missing })
 }
 
 #[derive(Debug, Deserialize)]
@@ -476,6 +523,59 @@ pub fn delete_question(db: &Db, id: i64) -> Result<(), String> {
 mod tests {
 	use super::*;
 	use std::io::Write;
+
+	#[test]
+	fn gambar_diambil_dari_folder_soal_dan_yang_hilang_dilaporkan() {
+		let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+		let dir = std::env::temp_dir().join(format!("niluji_import_gambar_{}_{nanos}", std::process::id()));
+		std::fs::create_dir_all(dir.join("gambar")).unwrap();
+		std::fs::write(dir.join("gambar").join("Soal-1.PNG"), b"png").unwrap();
+		std::fs::write(dir.join("soal-2.jpg"), b"jpg").unwrap();
+		std::fs::write(dir.join("soal-3.png"), b"png").unwrap();
+		let csv = dir.join("soal.csv");
+		std::fs::write(
+			&csv,
+			"question,image,answer_a,answer_b,correct_answer\n\
+			 Satu,soal-1,1,2,A\n\
+			 Dua,SOAL-2.jpg,1,2,A\n\
+			 Tiga,soal-3.png,1,2,A\n\
+			 Empat,tidak-ada.png,1,2,A\n"
+		)
+		.unwrap();
+		let path = csv.to_str().unwrap();
+
+		// soal-3.png sudah dipilih manual, jadi tidak dicari lagi.
+		let manual = std::collections::HashMap::from([("soal-3.png".to_string(), "uploads/manual.png".to_string())]);
+		let found = find_images_beside(path, &manual).unwrap();
+		let names: Vec<_> = found.iter().map(|(n, f)| (n.as_str(), f.file_name().unwrap().to_string_lossy().into_owned())).collect();
+		assert_eq!(names, [("soal-1", "Soal-1.PNG".to_string()), ("SOAL-2.jpg", "soal-2.jpg".to_string())]);
+
+		let db = crate::db::open(&dir);
+		let subject: i64 = db.lock().unwrap().query_row("SELECT id FROM subjects LIMIT 1", [], |r| r.get(0)).unwrap();
+		let mut image_map = manual;
+		for (name, _) in &found {
+			image_map.insert(name.clone(), format!("uploads/{name}"));
+		}
+		let opts = ImportOptions { default_subject_id: Some(subject), default_class: None, default_jenis: None, question_type: "multiple_choice".into(), image_map };
+		let summary = import_questions(&db, path, opts).unwrap();
+		assert_eq!(summary.questions_imported, 4);
+		assert_eq!(summary.images_missing, ["tidak-ada.png"]);
+		drop(db);
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	// Template .xls yang diunduh guru dibuat dari .xlsx (scripts/generate-import-templates.ts),
+	// jadi importer harus membaca keduanya sama persis.
+	#[test]
+	fn template_xls_terbaca_sama_dengan_xlsx() {
+		let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/templates");
+		for name in ["soal-template", "soal-template-esai", "siswa-template"] {
+			let rows = |ext: &str| read_rows(dir.join(format!("{name}.{ext}")).to_str().unwrap()).unwrap();
+			let (headers, data) = rows("xls");
+			assert!(!data.is_empty(), "{name}.xls kosong");
+			assert_eq!((headers, data), rows("xlsx"), "{name}.xls berbeda dari .xlsx");
+		}
+	}
 
 	#[test]
 	fn imports_questions_and_options() {

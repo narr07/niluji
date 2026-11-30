@@ -19,10 +19,7 @@
 		set: (value) => emit("update:open", value)
 	});
 
-	const toast = useToast();
-	const notifyTemplateDownload = (format: string) => {
-		toast.add({ title: "Template diunduh", description: `Contoh soal format ${format} sedang diunduh.`, icon: "lucide:download", color: "success" });
-	};
+	const { unduh } = useTemplateUnduh();
 
 	const questionTypeItems = [
 		{ label: "Pilihan Ganda", value: "multiple_choice" },
@@ -32,6 +29,7 @@
 	const importing = ref(false);
 	const importError = ref("");
 	const importResult = ref("");
+	const missingImages = ref<string[]>([]);
 	const form = reactive({
 		questionType: questionTypeItems[0]!,
 		filePath: "",
@@ -41,10 +39,12 @@
 
 	const templateLinks = computed(() => {
 		const suffix = form.questionType.value === "essay" ? "-esai" : "";
-		return {
-			csv: `/templates/soal-template${suffix}.csv`,
-			xlsx: `/templates/soal-template${suffix}.xlsx`
-		};
+		return [
+			{ label: "Excel", file: `soal-template${suffix}.xlsx` },
+			{ label: "Excel 97-2003", file: `soal-template${suffix}.xls` },
+			{ label: "CSV", file: `soal-template${suffix}.csv` },
+			{ label: "Excel + gambar (.zip)", file: "soal-template-excel-gambar.zip" }
+		];
 	});
 
 	watch(
@@ -53,6 +53,7 @@
 			if (!isOpen) return;
 			importError.value = "";
 			importResult.value = "";
+			missingImages.value = [];
 			Object.assign(form, { questionType: questionTypeItems[0]!, filePath: "", fileName: "", imagePaths: [] });
 		}
 	);
@@ -83,6 +84,7 @@
 	const doImport = async () => {
 		importError.value = "";
 		importResult.value = "";
+		missingImages.value = [];
 
 		if (!props.subjectId || !form.filePath) {
 			importError.value = "File soal wajib dipilih.";
@@ -98,7 +100,7 @@
 				imageMap[filename] = saved.path;
 			}
 
-			const summary = await invoke<{ questionsImported: number, subjectsCreated: number, questionsSkipped: number }>("import_questions", {
+			const summary = await invoke<{ questionsImported: number, subjectsCreated: number, questionsSkipped: number, imagesMissing: string[] }>("import_questions", {
 				path: form.filePath,
 				opts: {
 					defaultSubjectId: props.subjectId,
@@ -112,6 +114,7 @@
 				+ (summary.questionsSkipped
 					? ` ${summary.questionsSkipped} baris dilewati (opsi kurang dari 2, atau kunci jawaban tidak cocok opsi manapun).`
 					: "");
+			missingImages.value = summary.imagesMissing;
 			emit("saved");
 		} catch (error) {
 			importError.value = error instanceof Error ? error.message : String(error);
@@ -129,20 +132,17 @@
 					<USelectMenu v-model="form.questionType" :items="questionTypeItems" />
 				</UFormField>
 
-				<p class="text-sm text-muted -mt-2">
+				<div class="flex flex-wrap items-center gap-1 -mt-2 text-sm text-muted">
 					Contoh format:
-					<a
-						:href="templateLinks.csv"
-						download
-						class="text-primary underline"
-						@click="notifyTemplateDownload('CSV')">CSV</a>
-					·
-					<a
-						:href="templateLinks.xlsx"
-						download
-						class="text-primary underline"
-						@click="notifyTemplateDownload('Excel')">Excel</a>
-				</p>
+					<UButton
+						v-for="t in templateLinks"
+						:key="t.file"
+						:label="t.label"
+						variant="link"
+						size="sm"
+						class="px-1"
+						@click="unduh(t.file)" />
+				</div>
 
 				<div
 					class="rounded-lg border-2 border-dashed p-4 text-center transition-colors"
@@ -155,7 +155,14 @@
 					</UButton>
 				</div>
 
-				<UFormField label="Gambar Soal (opsional)" description="Upload semua gambar yang direferensikan di kolom 'image' pada file.">
+				<UAlert
+					icon="i-lucide-images"
+					color="neutral"
+					variant="subtle"
+					title="Soal bergambar"
+					description="Tulis nama file gambar di kolom 'image' (mis. soal-1.png), lalu simpan gambarnya di folder 'gambar' di sebelah file soal. Gambar diambil otomatis saat impor." />
+
+				<UFormField label="Gambar di folder lain (opsional)" description="Pakai hanya jika gambar tidak disimpan di folder 'gambar' di sebelah file soal.">
 					<UButton variant="soft" icon="lucide:images" @click="pickImportImages">
 						{{ form.imagePaths.length ? `${form.imagePaths.length} gambar dipilih` : "Pilih Gambar" }}
 					</UButton>
@@ -171,6 +178,13 @@
 					color="success"
 					variant="subtle"
 					:title="importResult" />
+				<UAlert
+					v-if="missingImages.length"
+					color="warning"
+					variant="subtle"
+					icon="i-lucide-image-off"
+					:title="`${missingImages.length} gambar tidak ditemukan, soalnya masuk tanpa gambar`"
+					:description="`${missingImages.join(', ')}. Periksa nama file dan pastikan gambarnya ada di folder 'gambar' di sebelah file soal, lalu tambahkan lewat Edit soal.`" />
 
 				<UButton type="submit" block :loading="importing">
 					Import

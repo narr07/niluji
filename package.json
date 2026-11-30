@@ -34,6 +34,7 @@
 		"typecheck": "nuxt typecheck",
 		"test": "bun test tests",
 		"templates:word": "bun scripts/generate-word-templates.ts",
+		"templates": "bun scripts/generate-word-templates.ts && bun scripts/generate-import-templates.ts",
 		"test:rust": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
 		"clippy": "cargo clippy --locked --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
 		"bump": "bumpp",
