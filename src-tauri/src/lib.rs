@@ -603,6 +603,10 @@ pub fn run() {
 			}
 
 			let data_dir = app.path().app_data_dir().expect("no app data dir");
+			// Khusus build debug: NILUJI_DATA_DIR mengarahkan database ke folder lain, supaya data
+			// dummy untuk uji coba atau rekaman tutorial tidak tercampur dengan data sekolah.
+			#[cfg(debug_assertions)]
+			let data_dir = std::env::var_os("NILUJI_DATA_DIR").map(std::path::PathBuf::from).unwrap_or(data_dir);
 			let db = db::open(&data_dir);
 
 			// Data siswa lama bisa tersimpan dengan kelas seperti "IVA" yang tidak cocok dengan Data
