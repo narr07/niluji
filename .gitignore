@@ -25,6 +25,9 @@ Soal docx/
 video-tutorial/node_modules/
 video-tutorial/.hyperframes/
 video-tutorial/renders/snapshots/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
 video-*/node_modules/
 video-*/.hyperframes/
 video-*/assets/images/images/
