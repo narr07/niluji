@@ -1,5 +1,34 @@
 # Catatan Perubahan
 
+## v1.6.0 (2026-11-30)
+
+Rilis ini membuat Bank Soal dan Hasil Ujian jauh lebih ringkas (cukup satu halaman, tanpa berpindah-pindah submenu) dan melengkapi template impor untuk setiap format.
+
+### Bank Soal lebih ringkas
+
+- Bank Soal kini satu halaman. Kelas, mata pelajaran, dan jenis ujian dipilih berjajar di baris atas, dan daftar soal langsung tampil di bawahnya. Tidak perlu lagi membuka empat halaman berturut-turut atau kembali lewat breadcrumb untuk pindah mapel.
+- Pilihan terakhir diingat, jadi saat menu Bank Soal dibuka lagi, paket yang sedang dikerjakan langsung terbuka.
+- Jenis ujian baru bisa dibuat langsung dari kotak **Jenis Ujian**: ketik namanya lalu tekan Enter. Pilihan awalnya kini **Semua kelas & semua mapel**, sehingga STS atau SAS cukup dibuat sekali. Ganti nama dan hapus ada di tombol ⋮ di sebelahnya.
+- Selama pilihan belum lengkap, halaman menampilkan langkah berikutnya dan daftar paket soal yang sudah ada. Klik salah satu paket untuk langsung membukanya.
+
+### Hasil Ujian lebih ringkas
+
+- **Hasil Ujian** juga kini satu halaman dengan pilihan Kelas, Mata Pelajaran, dan Jenis Ujian di baris atas. Daftar siswa dan Analisis Soal tampil di bawahnya sebagai dua tab.
+- Sebelum memilih, halaman menampilkan kartu setiap ujian beserta jumlah peserta, yang sudah selesai, dan yang masih mengerjakan. Ujian yang sedang dalam jadwal diberi tanda **Berlangsung**.
+- Tombol **Pantau Hasil** di Dashboard dan Kelola Ujian langsung membuka ujiannya. Export per kelas dan per jenis ujian kini ada di satu tombol **Export**.
+
+### Template impor untuk setiap format
+
+- Tombol **Template** baru di sebelah **Import Soal** berisi contoh untuk setiap format yang bisa diimpor: naskah dan kunci jawaban Word dan PDF, Excel (`.xlsx` dan `.xls`) serta CSV untuk PG dan esai, Markdown, dan paket ZIP berisi contoh gambar beserta petunjuk `BACA-SAYA.txt`. Template siswa kini juga tersedia dalam format `.xls`.
+- Template disimpan lewat dialog **Simpan sebagai**, jadi letak filenya jelas.
+- Impor Excel/CSV kini mengambil gambar otomatis dari folder `gambar` di sebelah file soal (atau folder yang sama), mengikuti aturan impor Markdown. Gambar tidak perlu lagi dipilih satu per satu.
+- Gambar yang namanya tidak ditemukan kini disebutkan setelah impor, bukan dilewati diam-diam. Impor Markdown juga menyebut nama gambar yang hilang.
+- Contoh Markdown lama merujuk gambar yang tidak ikut terunduh sehingga gagal diimpor. Sekarang tersedia versi `.md` tanpa gambar dan versi ZIP lengkap dengan gambarnya.
+
+### Perbaikan
+
+- Saat siswa mengetik jawaban esai, peringatan kuning "Koneksi sempat melambat atau terputus" tidak lagi muncul selama jeda simpan otomatis. Peringatan itu kini hanya tampil bila pengiriman jawaban benar-benar gagal dan sedang dicoba ulang. Status "Menyimpan..." lalu "Tersimpan" di bagian atas tetap menunjukkan proses simpan seperti biasa.
+
 ## v1.5.0 (2026-11-26)
 
 Rilis ini membawa bank soal per gugus untuk pembuat soal kecamatan, pemisahan kelas dan rombel siswa, serta kartu peserta yang lebih hemat kertas.

@@ -9,10 +9,24 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Bank Soal & Hasil Ujian Satu Halaman, Template Impor Lengkap",
+			date: "2026-11-30",
+			badge: "v1.6.0",
+			badgeColor: "success",
+			perubahan: [
+				"Bank Soal dan Hasil Ujian kini satu halaman: kelas, mapel, dan jenis ujian dipilih berjajar di baris atas, dan pilihan terakhir diingat.",
+				"Jenis ujian baru dibuat langsung dari kotak pilihannya. STS atau SAS cukup dibuat sekali untuk semua kelas dan mapel.",
+				"Hasil Ujian menampilkan kartu setiap ujian beserta jumlah peserta yang selesai dan yang masih mengerjakan, dengan tanda Berlangsung.",
+				"Tombol Template berisi contoh untuk setiap format impor: Word, PDF, Excel (.xlsx dan .xls), CSV, Markdown, dan ZIP bergambar.",
+				"Impor Excel/CSV mengambil gambar otomatis dari folder gambar di sebelah file soal, dan menyebutkan gambar yang tidak ditemukan.",
+				"Peringatan koneksi tidak lagi muncul saat siswa masih mengetik jawaban esai."
+			]
+		},
+		{
 			title: "Bank Soal per Gugus, Rombel Siswa & Kartu Peserta A4",
 			date: "2026-11-26",
 			badge: "v1.5.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Pembuat soal kecamatan bisa menerbitkan paket soal per gugus, dan sekolah menariknya lewat Tarik Soal Online sesuai gugusnya.",
 				"Kelas (tingkat) dan rombel siswa kini terpisah. Tulisan seperti IVA atau 4B dibaca sebagai Kelas 4 dengan rombelnya, dan data lama dibetulkan otomatis.",
