@@ -177,13 +177,10 @@
 		}
 	};
 
-	const hasilLinkForExam = (exam: Exam) => {
-		if (!exam.class) return "/hasil";
-		if (exam.jenis) {
-			return `/hasil/${exam.class}/${encodeURIComponent(exam.subject)}/${encodeURIComponent(exam.jenis)}`;
-		}
-		return `/hasil/${exam.class}/${encodeURIComponent(exam.subject)}`;
-	};
+	const hasilLinkForExam = (exam: Exam) =>
+		exam.class
+			? { path: "/hasil", query: pilihanQuery({ kelas: exam.class, pelajaran: exam.subject, jenis: exam.jenis ?? undefined }) }
+			: "/hasil";
 
 	let timer: ReturnType<typeof setInterval>;
 

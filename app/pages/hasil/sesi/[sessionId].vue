@@ -40,12 +40,8 @@
 
 	const breadcrumbItems = computed(() => [
 		{ label: "Hasil Ujian", icon: "lucide:bar-chart-3", to: "/hasil" },
-		...(detail.value?.class
-			? [
-				{ label: `Kelas ${detail.value.class}`, to: `/hasil/${detail.value.class}` },
-				{ label: detail.value.subject, to: `/hasil/${detail.value.class}/${encodeURIComponent(detail.value.subject)}` }
-			]
-			: []),
+		// /hasil tanpa query membuka lagi paket terakhir yang dilihat guru.
+		...(detail.value?.class ? [{ label: `Kelas ${detail.value.class} · ${detail.value.subject}`, to: "/hasil" }] : []),
 		{ label: detail.value?.studentName ?? "Detail" }
 	]);
 

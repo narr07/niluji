@@ -153,7 +153,7 @@
 			<template #empty>
 				<div class="flex flex-col items-center gap-2 py-10 text-muted">
 					<UIcon name="i-lucide-inbox" class="size-6" />
-					<span>Belum ada soal di kelas & mata pelajaran ini.</span>
+					<span>Belum ada soal di paket ini. Klik Tambah Soal atau Import Soal di kanan atas.</span>
 				</div>
 			</template>
 		</UTable>

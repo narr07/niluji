@@ -76,9 +76,7 @@
 				const UButton = resolveComponent("UButton");
 				const buttons = [];
 				if (row.original.class) {
-					const hasilPath = row.original.jenis
-						? `/hasil/${row.original.class}/${encodeURIComponent(row.original.subject)}/${encodeURIComponent(row.original.jenis)}`
-						: `/hasil/${row.original.class}/${encodeURIComponent(row.original.subject)}`;
+					const hasilPath = { path: "/hasil", query: pilihanQuery({ kelas: row.original.class, pelajaran: row.original.subject, jenis: row.original.jenis ?? undefined }) };
 					buttons.push(
 						h(
 							UButton,
