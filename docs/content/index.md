@@ -1,6 +1,6 @@
 ---
-title: NILUJI - Platform CBT Offline Sekolah
-description: Aplikasi ujian sekolah berbasis jaringan lokal (LAN/WiFi) tanpa internet. Cepat, aman dengan PIN & Kunci Perangkat, mendukung impor soal Word/Markdown bergambar, serta analisis butir soal otomatis.
+title: "NILUJI: Aplikasi Ujian CBT Offline Gratis untuk Sekolah"
+description: Aplikasi ujian CBT gratis untuk SD, SMP, dan SMA tanpa internet. Siswa ujian lewat WiFi sekolah, soal diimpor dari Word, PDF, atau Excel, dan nilai langsung keluar.
 ---
 
 ::u-page-hero{class="dark:bg-gradient-to-b from-neutral-900 to-neutral-950"}

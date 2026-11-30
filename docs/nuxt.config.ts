@@ -1,3 +1,9 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+// Alamat situs untuk URL kanonis, Open Graph, dan sitemap. Bisa diganti lewat NUXT_PUBLIC_SITE_URL.
+const siteUrl = (process.env.NUXT_PUBLIC_SITE_URL || "https://niluji.permadi.dev").replace(/\/+$/, "");
+
 export default defineNuxtConfig({
 	modules: [
 		"@nuxt/eslint",
@@ -13,11 +19,11 @@ export default defineNuxtConfig({
 	app: {
 		baseURL: process.env.NUXT_APP_BASE_URL || "/",
 		head: {
-			title: "NILUJI — Platform Ujian CBT Offline untuk Sekolah",
+			title: "NILUJI: Aplikasi Ujian CBT Offline Gratis untuk Sekolah",
 			meta: [
 				{
 					name: "description",
-					content: "Dokumentasi resmi dan pusat unduhan NILUJI — platform ujian berbasis komputer (CBT) 100% offline untuk SD, SMP, dan SMA berbasis Tauri 2 & Nuxt 4."
+					content: "Aplikasi ujian CBT gratis untuk SD, SMP, dan SMA tanpa internet. Siswa ujian lewat WiFi sekolah, soal diimpor dari Word, PDF, atau Excel, dan nilai langsung keluar."
 				},
 				{
 					name: "author",
@@ -42,6 +48,12 @@ export default defineNuxtConfig({
 		}
 	},
 
+	runtimeConfig: {
+		public: {
+			siteUrl
+		}
+	},
+
 	experimental: {
 		asyncContext: true
 	},
@@ -55,6 +67,27 @@ export default defineNuxtConfig({
 				"/rilis"
 			],
 			crawlLinks: true
+		}
+	},
+
+	// sitemap.xml dibuat dari halaman yang benar-benar di-prerender, jadi selalu sesuai isi situs
+	// tanpa modul tambahan. Halaman error dan file data (payload, API konten) tidak dimasukkan.
+	// Alamatnya diakhiri "/" karena halaman disimpan sebagai folder/index.html (sama dengan URL kanonis).
+	hooks: {
+		"nitro:init"(nitro) {
+			const pages = new Set<string>();
+			nitro.hooks.hook("prerender:route", (route) => {
+				if (route.error || !route.fileName?.endsWith(".html")) return;
+				if (/^\/(?:200|404)(?:\.html)?$/.test(route.route)) return;
+				pages.add(`${route.route.replace(/\/index\.html$|\.html$|\/$/, "")}/`);
+			});
+			nitro.hooks.hook("prerender:done", async () => {
+				const base = (nitro.options.baseURL || "/").replace(/\/+$/, "");
+				const urls = [...pages].sort().map(path => `\t<url><loc>${siteUrl}${base}${path}</loc></url>`);
+				const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+				await writeFile(join(nitro.options.output.publicDir, "sitemap.xml"), xml);
+				nitro.logger.success(`sitemap.xml: ${urls.length} halaman`);
+			});
 		}
 	},
 

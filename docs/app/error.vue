@@ -13,7 +13,8 @@
 
 	useSeoMeta({
 		title: "Halaman Tidak Ditemukan",
-		description: "Halaman dokumentasi yang Anda cari tidak ditemukan."
+		description: "Halaman dokumentasi yang Anda cari tidak ditemukan.",
+		robots: "noindex, follow"
 	});
 
 	const { data: navigation } = await useAsyncData("navigation", () => queryCollectionNavigation("docs"));

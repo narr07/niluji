@@ -26,8 +26,10 @@
 	}
 
 	useSeoMeta({
-		title: "Rilis & Unduhan Installer",
-		description: "Unduh installer aplikasi desktop NILUJI terbaru beserta catatan perubahan versi (changelog)."
+		title: "Unduh NILUJI: Installer Windows, macOS, Linux & APK Siswa",
+		description: "Unduh gratis aplikasi ujian CBT offline NILUJI versi terbaru untuk Windows, macOS, dan Linux, APK Android untuk siswa, serta catatan perubahan setiap versi.",
+		ogTitle: "Unduh NILUJI: Installer Windows, macOS, Linux & APK Siswa",
+		ogDescription: "Unduh gratis aplikasi ujian CBT offline NILUJI versi terbaru untuk Windows, macOS, dan Linux, APK Android untuk siswa, serta catatan perubahan setiap versi."
 	});
 
 	const runtimeConfig = useRuntimeConfig();

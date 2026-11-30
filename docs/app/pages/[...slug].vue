@@ -1,7 +1,7 @@
 <script setup lang="ts">
 	import type { ContentNavigationItem } from "@nuxt/content";
 	import { findPageHeadline } from "@nuxt/content/utils";
-	import { withoutTrailingSlash } from "ufo";
+	import { joinURL, withoutTrailingSlash, withTrailingSlash } from "ufo";
 
 	definePageMeta({
 		layout: "docs"
@@ -30,10 +30,47 @@
 		title,
 		ogTitle: title,
 		description,
-		ogDescription: description
+		ogDescription: description,
+		ogType: "article",
+		twitterTitle: title,
+		twitterDescription: description
 	});
 
 	const headline = computed(() => findPageHeadline(navigation?.value, page.value?.path));
+
+	// Data terstruktur: halaman panduan + jejak navigasi (breadcrumb) untuk hasil pencarian.
+	const runtimeConfig = useRuntimeConfig();
+	const site = withTrailingSlash(joinURL(runtimeConfig.public.siteUrl as string, runtimeConfig.app.baseURL || "/"));
+	const pageUrl = withTrailingSlash(joinURL(site, routePath.value));
+	const author = { "@type": "Person", "name": "Dinar Permadi Yusup", "url": "https://permadi.dev" };
+	useHead({
+		script: [{
+			type: "application/ld+json",
+			innerHTML: JSON.stringify([
+				{
+					"@context": "https://schema.org",
+					"@type": "TechArticle",
+					"headline": title,
+					"description": description,
+					"url": pageUrl,
+					"image": joinURL(site, "og-image.png"),
+					"inLanguage": "id-ID",
+					"articleSection": headline.value,
+					"about": { "@type": "SoftwareApplication", "name": "NILUJI", "applicationCategory": "EducationalApplication" },
+					"author": author,
+					"publisher": author
+				},
+				{
+					"@context": "https://schema.org",
+					"@type": "BreadcrumbList",
+					"itemListElement": [
+						{ "@type": "ListItem", "position": 1, "name": "Dokumentasi NILUJI", "item": site },
+						{ "@type": "ListItem", "position": 2, "name": title, "item": pageUrl }
+					]
+				}
+			])
+		}]
+	});
 
 	const links = computed(() => {
 		const list = [];
