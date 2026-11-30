@@ -33,7 +33,7 @@
 ## Fitur Utama
 
 - **Keamanan Ujian Berlapis**:
-  - **PIN Peserta 6 Digit** otomatis untuk setiap siswa dan wajib secara bawaan pada ujian baru.
+  - **PIN Peserta 6 Digit** otomatis untuk setiap siswa. PIN bisa diwajibkan per ujian lewat **Wajib PIN Kartu** (mati secara bawaan, disarankan untuk UTS/UAS).
   - **Token Sesi Rahasia** sehingga siswa tidak bisa mengubah atau mengumpulkan ujian siswa lain.
   - **Pembatasan Percobaan** untuk login, token, dan PIN yang salah.
   - **Token Ujian Dinamis** yang dapat diputar pengawas kapan saja.

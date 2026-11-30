@@ -903,8 +903,10 @@
 				</UCard>
 			</template>
 
+			<!-- Hanya saat pengiriman benar-benar gagal dan sedang dicoba ulang. Jeda simpan otomatis
+				 esai (siswa masih mengetik) cukup ditandai "Menyimpan..." di header, bukan peringatan koneksi. -->
 			<UAlert
-				v-if="hasPendingSaves"
+				v-if="hasErrorSaves"
 				color="warning"
 				variant="subtle"
 				icon="lucide:refresh-cw"
