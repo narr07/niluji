@@ -1,5 +1,25 @@
 # Catatan Perubahan
 
+## v1.7.0 (2026-12-01)
+
+Rilis ini menambah pemantauan siswa yang keluar dari halaman ujian, membaca pangkat dengan benar saat impor soal, dan memindahkan instalasi Windows ke Program Files.
+
+### Pantau siswa yang keluar dari halaman ujian
+
+- Halaman ujian melaporkan saat siswa pindah tab, membuka aplikasi lain, mengunci layar, atau mengklik jendela lain, dan saat kembali. Siswa tidak dikunci; pengawas yang memutuskan.
+- Tabel Hasil Ujian menampilkan **Di luar halaman**, **Keluar 3×**, dan **Terputus** (tidak ada sinyal lebih dari 45 detik). Dashboard menampilkan jumlahnya per ujian aktif, dan halaman Detail siswa menampilkan riwayat keluar beserta lamanya.
+
+### Pangkat dan simbol matematika
+
+- Impor soal dari Word dan PDF kini membaca pangkat dan indeks bawah. Sebelumnya `2² x 3²` terbaca `22 x 32`, sehingga soal bisa salah arti.
+- Editor soal punya tombol **Pangkat** (x²), **Indeks bawah** (x₂), dan menu **Simbol** (×, ÷, ±, √, π, °, ≤, ≥, ½, dan lainnya).
+- Di pilihan jawaban, ketik `3^2` untuk 3², `x^(n+1)` untuk xⁿ⁺¹, atau `H_2O` untuk H₂O.
+
+### Instalasi Windows
+
+- Installer `.exe` kini memasang NILUJI untuk semua pengguna di `C:\Program Files\Niluji` (sebelumnya per pengguna di `AppData\Local\Niluji`), sehingga saat memasang Windows meminta izin administrator.
+- Saat memperbarui, NILUJI versi lama di `AppData\Local` dicopot otomatis supaya tidak ada dua aplikasi. Database, gambar soal, dan backup tetap aman karena disimpan di `AppData\Roaming\com.narr07.niluji`.
+
 ## v1.6.0 (2026-11-30)
 
 Rilis ini membuat Bank Soal dan Hasil Ujian jauh lebih ringkas (cukup satu halaman, tanpa berpindah-pindah submenu) dan melengkapi template impor untuk setiap format.

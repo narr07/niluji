@@ -9,10 +9,22 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Pantau Siswa Keluar Halaman, Pangkat & Simbol Matematika",
+			date: "2026-12-01",
+			badge: "v1.7.0",
+			badgeColor: "success",
+			perubahan: [
+				"Pengawas melihat siswa yang keluar dari halaman ujian (pindah tab atau aplikasi, layar dikunci) dan perangkat yang terputus, beserta riwayatnya. Siswa tidak dikunci.",
+				"Impor soal dari Word dan PDF membaca pangkat dan indeks bawah, jadi 2² x 3² tidak lagi terbaca 22 x 32.",
+				"Editor soal punya tombol pangkat, indeks bawah, dan menu simbol matematika. Di pilihan jawaban, ketik 3^2 untuk 3².",
+				"Installer Windows memasang NILUJI di C:\\Program Files\\Niluji untuk semua pengguna dan mencopot versi lama di AppData secara otomatis. Data sekolah tetap aman."
+			]
+		},
+		{
 			title: "Bank Soal & Hasil Ujian Satu Halaman, Template Impor Lengkap",
 			date: "2026-11-30",
 			badge: "v1.6.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Bank Soal dan Hasil Ujian kini satu halaman: kelas, mapel, dan jenis ujian dipilih berjajar di baris atas, dan pilihan terakhir diingat.",
 				"Jenis ujian baru dibuat langsung dari kotak pilihannya. STS atau SAS cukup dibuat sekali untuk semua kelas dan mapel.",
