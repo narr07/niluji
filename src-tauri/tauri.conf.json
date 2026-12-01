@@ -7,7 +7,9 @@
 			"digestAlgorithm": "sha256",
 			"timestampUrl": "",
 			"nsis": {
-				"installerIcon": "icons/icon.ico"
+				"installerIcon": "icons/icon.ico",
+				"installMode": "perMachine",
+				"installerHooks": "windows/installer-hooks.nsh"
 			}
 		},
 		"icon": [
