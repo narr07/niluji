@@ -37,6 +37,7 @@
 
 	interface SessionProgress {
 		sessionId: number
+		examId: number
 		studentName: string
 		studentNisn: string
 		examTitle: string
@@ -49,6 +50,10 @@
 		pgAnswered: number
 		submittedAt: number | null
 		score: number | null
+		leaveCount?: number
+		awaySince?: number | null
+		lastSeenAt?: number | null
+		now?: number
 	}
 
 	interface SchoolInfo {
@@ -77,6 +82,17 @@
 	});
 
 	const activeIp = computed(() => selectedIp.value || info.value?.lanIp || "");
+
+	// Ringkasan pantauan per ujian: yang masih mengerjakan, sedang di luar halaman, dan terputus.
+	const pantauanUjian = (examId: number) => {
+		const aktif = sessions.value.filter((s) => s.examId === examId && !s.submittedAt);
+		const status = aktif.map((s) => statusKehadiran(s)?.icon);
+		return {
+			mengerjakan: aktif.length,
+			diLuar: status.filter((i) => i === "i-lucide-eye-off").length,
+			terputus: status.filter((i) => i === "i-lucide-wifi-off").length
+		};
+	};
 
 	const activeExams = computed(() => {
 		const now = Math.floor(Date.now() / 1000);
@@ -279,8 +295,24 @@
 											Wajib PIN
 										</UBadge>
 									</div>
-									<p class="text-xs text-muted mt-0.5">
-										Durasi {{ exam.duration }} menit
+									<p class="text-xs text-muted mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+										<span>Durasi {{ exam.duration }} menit · {{ pantauanUjian(exam.id).mengerjakan }} mengerjakan</span>
+										<UBadge
+											v-if="pantauanUjian(exam.id).diLuar"
+											color="warning"
+											variant="solid"
+											size="xs"
+											icon="i-lucide-eye-off">
+											{{ pantauanUjian(exam.id).diLuar }} di luar halaman
+										</UBadge>
+										<UBadge
+											v-if="pantauanUjian(exam.id).terputus"
+											color="warning"
+											variant="outline"
+											size="xs"
+											icon="i-lucide-wifi-off">
+											{{ pantauanUjian(exam.id).terputus }} terputus
+										</UBadge>
 									</p>
 								</div>
 

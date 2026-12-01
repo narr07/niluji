@@ -232,6 +232,17 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 			PRIMARY KEY (session_id, question_id)
 		);
 		CREATE INDEX IF NOT EXISTS idx_exam_session_questions_question ON exam_session_questions(question_id);
+
+		-- Riwayat siswa meninggalkan halaman ujian (pindah tab/aplikasi, layar dikunci) dan kembali.
+		-- Hanya dicatat untuk pengawas; siswa tidak dikunci karenanya.
+		CREATE TABLE IF NOT EXISTS exam_session_events (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			session_id INTEGER NOT NULL REFERENCES exam_sessions(id) ON DELETE CASCADE,
+			kind TEXT NOT NULL,
+			at INTEGER NOT NULL,
+			duration INTEGER
+		);
+		CREATE INDEX IF NOT EXISTS idx_exam_session_events_session ON exam_session_events(session_id);
 		",
 	)?;
 
@@ -292,6 +303,11 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 	// 0 = dikumpulkan siswa/pengawas, 1 = otomatis saat PG sudah terkunci, 2 = otomatis saat PG belum
 	// dikunci. Nilainya dipakai untuk mengembalikan kondisi sesi kalau pengawas membukanya lagi.
 	ensure_column(conn, "exam_sessions", "auto_submitted", "INTEGER DEFAULT 0")?;
+	// Pemantauan halaman ujian: berapa kali siswa keluar, sejak kapan sedang di luar (NULL bila di
+	// halaman), dan kapan sinyal terakhir diterima (untuk menandai perangkat yang terputus).
+	ensure_column(conn, "exam_sessions", "leave_count", "INTEGER DEFAULT 0")?;
+	ensure_column(conn, "exam_sessions", "away_since", "INTEGER")?;
+	ensure_column(conn, "exam_sessions", "last_seen_at", "INTEGER")?;
 	// Teacher-assigned points for one essay answer; never rolled into the automatic PG score.
 	ensure_column(conn, "exam_answers", "essay_score", "REAL")?;
 	// Flag "ragu-ragu" (doubtful/bookmarked) set by the student while taking the exam.

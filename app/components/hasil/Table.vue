@@ -20,6 +20,10 @@
 		extraMinutes?: number
 		deviceLocked?: boolean
 		autoSubmitted?: boolean
+		leaveCount?: number
+		awaySince?: number | null
+		lastSeenAt?: number | null
+		now?: number
 	}
 
 	defineProps<{
@@ -86,7 +90,14 @@
 			cell: ({ row }: { row: { original: SessionProgress } }) => {
 				const UBadge = resolveComponent("UBadge");
 				const info = statusInfo(row.original);
-				return h(UBadge, { color: info.color, variant: "subtle", size: "sm" }, () => info.text);
+				const hadir = statusKehadiran(row.original);
+				const keluar = row.original.leaveCount ?? 0;
+				// Keluar halaman hanya dicatat untuk pengawas; siswa tetap bisa melanjutkan ujian.
+				return h("div", { class: "flex flex-wrap items-center gap-1" }, [
+					h(UBadge, { color: info.color, variant: "subtle", size: "sm" }, () => info.text),
+					hadir ? h(UBadge, { color: "warning", variant: "solid", size: "sm", icon: hadir.icon }, () => hadir.text) : null,
+					keluar ? h(UBadge, { color: "warning", variant: "outline", size: "sm", icon: "i-lucide-log-out", title: "Berapa kali siswa meninggalkan halaman ujian. Rinciannya ada di Detail." }, () => `Keluar ${keluar}×`) : null
+				]);
 			}
 		},
 		{

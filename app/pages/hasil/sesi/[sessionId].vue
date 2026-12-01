@@ -29,6 +29,7 @@
 		pgSubmittedAt: number | null
 		submittedAt: number | null
 		items: AnswerDetail[]
+		presence?: { kind: "keluar" | "kembali", at: number, duration: number | null }[]
 	}
 
 	const route = useRoute();
@@ -58,6 +59,23 @@
 		if (item.essayScore !== null) return "Sudah dinilai";
 		return item.studentAnswer?.trim() ? "Belum dinilai" : "Tidak dijawab";
 	};
+
+	// Server mencatat keluar dan kembali selalu bergantian, jadi "kembali" untuk sebuah "keluar"
+	// adalah kejadian tepat sesudahnya. Pengawas langsung melihat lamanya.
+	const jam = (detik: number) => new Date(detik * 1000).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+	const riwayatKeluar = computed(() => {
+		const events = detail.value?.presence ?? [];
+		return events.flatMap((e, i) => {
+			if (e.kind !== "keluar") return [];
+			const kembali = events[i + 1];
+			return [{
+				at: jam(e.at),
+				keterangan: kembali?.kind === "kembali" && kembali.duration !== null
+					? `kembali setelah ${lamaWaktu(kembali.duration)}`
+					: "belum tercatat kembali (masih di luar, halaman ditutup, atau perangkat terputus)"
+			}];
+		});
+	});
 
 	const tabs = computed(() => [
 		{ label: `Pilihan Ganda (${pgItems.value.length})`, slot: "pg" as const },
@@ -209,6 +227,22 @@
 					icon="lucide:clipboard-pen"
 					:title="`${detail.essayPending} jawaban esai belum dinilai`"
 					description="Nilai akhir muncul setelah semua jawaban esai diberi nilai." />
+
+				<UCard v-if="riwayatKeluar.length" :ui="{ body: 'space-y-2' }">
+					<template #header>
+						<div class="flex items-center gap-2">
+							<UIcon name="i-lucide-eye-off" class="size-4 text-warning" />
+							<span class="font-semibold text-highlighted">Meninggalkan halaman ujian {{ riwayatKeluar.length }}×</span>
+						</div>
+						<p class="text-xs text-muted mt-1">
+							Pindah tab atau aplikasi, layar HP dikunci, atau membuka jendela lain. Hanya dicatat; siswa tetap bisa melanjutkan ujian.
+						</p>
+					</template>
+					<div v-for="(r, i) in riwayatKeluar" :key="i" class="flex items-center gap-3 text-sm">
+						<span class="font-mono text-muted w-20 shrink-0">{{ r.at }}</span>
+						<span>Keluar, {{ r.keterangan }}</span>
+					</div>
+				</UCard>
 
 				<UTabs v-model="activeTab" :items="tabs">
 					<template #pg>

@@ -394,19 +394,84 @@
 		}
 	};
 
+	// ---------- Pemantauan halaman ujian ----------
+	// Pengawas melihat siswa yang meninggalkan halaman ujian (pindah tab/aplikasi, layar dikunci,
+	// klik jendela lain) dan perangkat yang terputus. Hanya dicatat, siswa tidak dikunci.
+	const HEARTBEAT_MS = 15_000;
+	// Hilang fokus sesaat (mis. menyentuh bilah alamat atau notifikasi) tidak dihitung keluar.
+	const BLUR_GRACE_MS = 2_000;
+	let heartbeat: ReturnType<typeof setInterval> | undefined;
+	let blurTimer: ReturnType<typeof setTimeout> | undefined;
+	let reportedAway = false;
+
+	const presenceActive = () => sessionId.value > 0 && (stage.value === "exam" || stage.value === "pg-checkpoint");
+	const isAway = () => document.visibilityState === "hidden" || !document.hasFocus();
+
+	const sendPresence = (event: "keluar" | "kembali" | "aktif") => {
+		if (!presenceActive()) return;
+		// keepalive supaya laporan tetap terkirim walau tab sedang ditutup.
+		fetch("/api/exam/presence", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ sessionId: sessionId.value, sessionToken: sessionToken.value, event }),
+			keepalive: true
+		}).catch(() => {
+			// Jaringan putus: sinyal yang berhenti sudah cukup menandai perangkat terputus.
+		});
+	};
+
+	const reportAway = () => {
+		if (reportedAway || !presenceActive()) return;
+		reportedAway = true;
+		sendPresence("keluar");
+	};
+
+	const onPresenceChange = () => {
+		if (!presenceActive()) return;
+		clearTimeout(blurTimer);
+		if (!isAway()) {
+			if (reportedAway) {
+				reportedAway = false;
+				sendPresence("kembali");
+			}
+			return;
+		}
+		// Halaman tersembunyi langsung dilaporkan, karena di HP JavaScript bisa dibekukan sesudahnya.
+		if (document.visibilityState === "hidden") reportAway();
+		else blurTimer = setTimeout(() => isAway() && reportAway(), BLUR_GRACE_MS);
+	};
+
+	watch(stage, () => {
+		clearInterval(heartbeat);
+		if (!presenceActive()) return;
+		reportedAway = false;
+		sendPresence("aktif");
+		heartbeat = setInterval(() => !isAway() && sendPresence("aktif"), HEARTBEAT_MS);
+	});
+
+	const presenceEvents = ["blur", "focus"] as const;
+
 	onMounted(() => {
 		const qToken = route.query.token;
 		if (typeof qToken === "string" && qToken.trim()) {
 			token.value = qToken.trim().toUpperCase();
 		}
 		window.addEventListener("keydown", onKeydown);
+		for (const name of presenceEvents) window.addEventListener(name, onPresenceChange);
+		document.addEventListener("visibilitychange", onPresenceChange);
+		window.addEventListener("pagehide", reportAway);
 	});
 
 	onUnmounted(() => {
 		clearInterval(timer);
+		clearInterval(heartbeat);
+		clearTimeout(blurTimer);
 		answerQueue.reset();
 		if (typeof window !== "undefined") {
 			window.removeEventListener("keydown", onKeydown);
+			for (const name of presenceEvents) window.removeEventListener(name, onPresenceChange);
+			document.removeEventListener("visibilitychange", onPresenceChange);
+			window.removeEventListener("pagehide", reportAway);
 		}
 	});
 </script>

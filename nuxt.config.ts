@@ -88,7 +88,10 @@ export default defineNuxtConfig({
 		fallbackToApi: false,
 		clientBundle: {
 			scan: true,
-			sizeLimitKb: 512
+			sizeLimitKb: 512,
+			// Ikon yang hanya disebut di file .ts (pemindai ikon hanya membaca .vue): tombol pangkat/indeks/
+			// simbol di editor soal dan status kehadiran siswa di pantauan ujian.
+			icons: ["lucide:superscript", "lucide:subscript", "lucide:sigma", "lucide:eye-off", "lucide:wifi-off", "lucide:log-out"]
 		}
 	},
 	experimental: {

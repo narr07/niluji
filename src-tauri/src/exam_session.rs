@@ -456,6 +456,78 @@ fn authorize(conn: &Connection, session_id: i64, session_token: &str) -> Result<
 	}
 }
 
+// Batas baris riwayat per sesi, supaya halaman yang rusak atau iseng tidak memenuhi database.
+const MAX_PRESENCE_EVENTS: i64 = 500;
+
+// Halaman ujian siswa melaporkan "keluar" (pindah tab/aplikasi, layar dikunci), "kembali", dan
+// "aktif" (sinyal berkala selama halaman terlihat). Hanya dicatat untuk pengawas, tidak mengunci
+// siswa. Setelah ujian dikumpulkan, laporan diabaikan.
+pub fn presence(db: &Db, session_id: i64, session_token: &str, event: &str) -> Result<(), String> {
+	let conn = db.lock().unwrap();
+	authorize(&conn, session_id, session_token)?;
+	let (submitted_at, away_since): (Option<i64>, Option<i64>) = conn
+		.query_row("SELECT submitted_at, away_since FROM exam_sessions WHERE id = ?1", params![session_id], |r| Ok((r.get(0)?, r.get(1)?)))
+		.map_err(|e| e.to_string())?;
+	if submitted_at.is_some() {
+		return Ok(());
+	}
+	let now = now_secs();
+	let log = |kind: &str, duration: Option<i64>| -> Result<(), String> {
+		let count: i64 = conn
+			.query_row("SELECT COUNT(*) FROM exam_session_events WHERE session_id = ?1", params![session_id], |r| r.get(0))
+			.map_err(|e| e.to_string())?;
+		if count < MAX_PRESENCE_EVENTS {
+			conn.execute(
+				"INSERT INTO exam_session_events (session_id, kind, at, duration) VALUES (?1, ?2, ?3, ?4)",
+				params![session_id, kind, now, duration]
+			)
+			.map_err(|e| e.to_string())?;
+		}
+		Ok(())
+	};
+
+	match event {
+		"keluar" => {
+			if away_since.is_none() {
+				conn.execute(
+					"UPDATE exam_sessions SET away_since = ?1, leave_count = COALESCE(leave_count, 0) + 1, last_seen_at = ?1 WHERE id = ?2",
+					params![now, session_id]
+				)
+				.map_err(|e| e.to_string())?;
+				log("keluar", None)?;
+			}
+		}
+		// Sinyal "aktif" sewaktu masih tercatat di luar berarti laporan "kembali" sempat hilang di jaringan.
+		"kembali" | "aktif" => {
+			conn.execute("UPDATE exam_sessions SET away_since = NULL, last_seen_at = ?1 WHERE id = ?2", params![now, session_id])
+				.map_err(|e| e.to_string())?;
+			if let Some(since) = away_since {
+				log("kembali", Some((now - since).max(0)))?;
+			}
+		}
+		_ => return Err("Jenis laporan kehadiran tidak dikenal".to_string())
+	}
+	Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceEvent {
+	pub kind: String,
+	pub at: i64,
+	pub duration: Option<i64>
+}
+
+fn presence_events(conn: &Connection, session_id: i64) -> Result<Vec<PresenceEvent>, String> {
+	let mut stmt = conn
+		.prepare_cached("SELECT kind, at, duration FROM exam_session_events WHERE session_id = ?1 ORDER BY at, id")
+		.map_err(|e| e.to_string())?;
+	let rows = stmt
+		.query_map(params![session_id], |r| Ok(PresenceEvent { kind: r.get(0)?, at: r.get(1)?, duration: r.get(2)? }))
+		.map_err(|e| e.to_string())?;
+	rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
 pub fn reset(db: &Db, session_id: i64) -> Result<(), String> {
 	db.lock()
 		.unwrap()
@@ -566,7 +638,8 @@ pub struct SessionDetail {
 	pub pg_weight: f64,
 	pub pg_submitted_at: Option<i64>,
 	pub submitted_at: Option<i64>,
-	pub items: Vec<AnswerDetail>
+	pub items: Vec<AnswerDetail>,
+	pub presence: Vec<PresenceEvent>
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -689,7 +762,8 @@ pub fn session_detail(db: &Db, session_id: i64) -> Result<SessionDetail, String>
 		pg_weight,
 		pg_submitted_at,
 		submitted_at,
-		items
+		items,
+		presence: presence_events(&conn, session_id)?
 	})
 }
 
@@ -723,6 +797,7 @@ pub fn grade_essay_answer(db: &Db, session_id: i64, question_id: i64, score: f64
 #[serde(rename_all = "camelCase")]
 pub struct SessionProgress {
 	pub session_id: i64,
+	pub exam_id: i64,
 	pub student_name: String,
 	pub student_nisn: String,
 	pub exam_title: String,
@@ -740,7 +815,13 @@ pub struct SessionProgress {
 	pub essay_pending: i64,
 	pub extra_minutes: i64,
 	pub device_locked: bool,
-	pub auto_submitted: bool
+	pub auto_submitted: bool,
+	pub leave_count: i64,
+	// Sejak kapan siswa sedang di luar halaman ujian (None bila sedang di halaman).
+	pub away_since: Option<i64>,
+	// Sinyal terakhir dari halaman ujian; lama tanpa sinyal berarti perangkat terputus.
+	pub last_seen_at: Option<i64>,
+	pub now: i64
 }
 
 pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
@@ -756,7 +837,8 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN q.score ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN COALESCE(a.essay_score, 0) ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' AND TRIM(COALESCE(a.option_key, '')) != '' AND a.essay_score IS NULL THEN 1 ELSE 0 END), 0),
-			        COALESCE(es.auto_submitted, 0)
+			        COALESCE(es.auto_submitted, 0),
+			        COALESCE(es.leave_count, 0), es.away_since, es.last_seen_at, es.exam_id
 			 FROM exam_sessions es
 			 JOIN exams e ON e.id = es.exam_id
 			 JOIN subjects s ON s.id = e.subject_id
@@ -767,6 +849,8 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 		)
 		.map_err(|e| e.to_string())?;
 
+	// Waktu server ikut dikirim supaya "sudah berapa lama" dihitung dengan jam yang sama.
+	let now = now_secs();
 	let rows = stmt
 		.query_map([], |r| {
 			let submitted_at: Option<i64> = r.get(7)?;
@@ -778,6 +862,7 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 			let (essay_score, final_score) = combine_scores(score, pg_total > 0, essay, pg_weight, submitted_at.is_some());
 			Ok(SessionProgress {
 				session_id: r.get(0)?,
+				exam_id: r.get(23)?,
 				student_name: r.get(1)?,
 				student_nisn: r.get(2)?,
 				exam_title: r.get(3)?,
@@ -795,7 +880,11 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 				essay_pending: essay.pending,
 				extra_minutes: r.get(9)?,
 				device_locked: device_token.as_deref().is_some_and(|t| !t.trim().is_empty()),
-				auto_submitted: r.get::<_, i64>(19)? != 0
+				auto_submitted: r.get::<_, i64>(19)? != 0,
+				leave_count: r.get(20)?,
+				away_since: r.get(21)?,
+				last_seen_at: r.get(22)?,
+				now
 			})
 		})
 		.map_err(|e| e.to_string())?;
@@ -1212,6 +1301,38 @@ mod tests {
 		assert_eq!(rejoined.device_token, "device-B");
 		assert_ne!(rejoined.session_token, joined.session_token);
 		answer(&f.db, rejoined.session_id, &rejoined.session_token, f.q1, "A", None).unwrap();
+	}
+
+	#[test]
+	fn presence_records_leaving_and_returning_for_the_proctor() {
+		let f = setup();
+		let joined = join_a(&f);
+		let (id, token) = (joined.session_id, joined.session_token.as_str());
+		let progress = |db: &Db| list_sessions(db).unwrap().into_iter().find(|s| s.session_id == id).unwrap();
+
+		presence(&f.db, id, token, "aktif").unwrap();
+		assert_eq!((progress(&f.db).leave_count, progress(&f.db).away_since), (0, None));
+		assert!(progress(&f.db).last_seen_at.is_some());
+
+		// Laporan "keluar" ganda dihitung sekali; sinyal "aktif" menutup kepergian bila "kembali" hilang.
+		presence(&f.db, id, token, "keluar").unwrap();
+		presence(&f.db, id, token, "keluar").unwrap();
+		assert_eq!(progress(&f.db).leave_count, 1);
+		assert!(progress(&f.db).away_since.is_some());
+		presence(&f.db, id, token, "aktif").unwrap();
+		assert_eq!(progress(&f.db).away_since, None);
+		presence(&f.db, id, token, "keluar").unwrap();
+		presence(&f.db, id, token, "kembali").unwrap();
+		assert_eq!(progress(&f.db).leave_count, 2);
+
+		let kinds: Vec<_> = session_detail(&f.db, id).unwrap().presence.into_iter().map(|e| (e.kind, e.duration.is_some())).collect();
+		assert_eq!(kinds, [("keluar".into(), false), ("kembali".into(), true), ("keluar".into(), false), ("kembali".into(), true)]);
+
+		// Token sesi wajib cocok, dan setelah dikumpulkan laporan tidak lagi dicatat.
+		assert_eq!(presence(&f.db, id, "palsu", "keluar").unwrap_err(), ERR_SESSION);
+		force_submit(&f.db, id).unwrap();
+		presence(&f.db, id, token, "keluar").unwrap();
+		assert_eq!(progress(&f.db).leave_count, 2);
 	}
 
 	#[test]

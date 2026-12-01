@@ -237,6 +237,25 @@ async fn exam_submit_pg(State(state): State<AppState>, Json(payload): Json<Submi
 		.map_err(exam_error)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PresencePayload {
+	session_id: i64,
+	session_token: String,
+	event: String
+}
+
+// Laporan halaman ujian: siswa keluar/kembali ke halaman, atau sinyal "masih aktif".
+async fn exam_presence(State(state): State<AppState>, Json(payload): Json<PresencePayload>) -> Result<StatusCode, ApiError> {
+	if !matches!(payload.event.as_str(), "keluar" | "kembali" | "aktif") {
+		return Err((StatusCode::BAD_REQUEST, "Jenis laporan kehadiran tidak dikenal".to_string()));
+	}
+	blocking(move || exam_session::presence(&state.db, payload.session_id, &payload.session_token, &payload.event))
+		.await
+		.map(|_| StatusCode::NO_CONTENT)
+		.map_err(exam_error)
+}
+
 fn is_valid_lan_ipv4(ip: &Ipv4Addr) -> bool {
 	if ip.is_loopback() || ip.is_unspecified() || ip.is_broadcast() {
 		return false;
@@ -322,6 +341,7 @@ fn router(state: AppState, static_dir: &Path, uploads_dir: &Path) -> Router {
 		.route("/api/exam/answer", post(exam_answer))
 		.route("/api/exam/submit-pg", post(exam_submit_pg))
 		.route("/api/exam/submit", post(exam_submit))
+		.route("/api/exam/presence", post(exam_presence))
 		.with_state(state)
 		.nest_service("/uploads", ServeDir::new(uploads_dir))
 		.fallback_service(spa)
