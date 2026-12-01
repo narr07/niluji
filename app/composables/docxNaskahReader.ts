@@ -1,5 +1,6 @@
 import type { ReadingLine } from "./naskahSoalParser";
 import JSZip from "jszip";
+import { toSubscript, toSuperscript } from "./notasiMatematika";
 
 // Mengubah .docx menjadi baris teks seperti yang terlihat di Word, supaya bisa diurai oleh
 // pengurai naskah yang sama dengan PDF. Yang ditangani:
@@ -184,6 +185,8 @@ export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => 
 	let skipDepth = 0;
 	let inText = false;
 	let inPPr = false;
+	// Format "superscript"/"subscript" pada run (w:vertAlign), mis. pangkat 2² atau indeks H₂O.
+	let runVertAlign: string | undefined;
 	let imageCount = 0;
 
 	const emit = (texts: string[], imageIds: string[]) => {
@@ -211,7 +214,8 @@ export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => 
 		if (text !== undefined) {
 			if (inText && !skipDepth) {
 				const p = paragraphs.at(-1);
-				if (p) p.text += decodeXml(text);
+				const value = decodeXml(text);
+				if (p) p.text += runVertAlign === "superscript" ? toSuperscript(value) : runVertAlign === "subscript" ? toSubscript(value) : value;
 			}
 			continue;
 		}
@@ -243,6 +247,13 @@ export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => 
 				break;
 			case "w:t":
 				if (!selfClosing) inText = !closing;
+				break;
+			case "w:r":
+				if (!selfClosing) runVertAlign = undefined;
+				break;
+			case "w:vertAlign":
+				// w:vertAlign di dalam w:pPr hanya mengatur tanda akhir paragraf, bukan teksnya.
+				if (!inPPr) runVertAlign = attr(attrs, "w:val");
 				break;
 			case "w:tab":
 				if (!inPPr && p) p.text += " ";

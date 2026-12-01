@@ -142,10 +142,16 @@
 
 	// keepOpen cuma relevan buat soal baru (bukan edit) — "Simpan" nutup modal otomatis begitu
 	// tersimpan, "Simpan & Lanjutkan" tetap buka modal & bersihkan form buat input soal berikutnya.
+	// 3^2 → 3², H_2O → H₂O di pilihan jawaban (kolom teks biasa, tanpa tombol pangkat).
+	const rapikanOpsi = (key: OptionKey) => {
+		form.options[key].text = ubahNotasiPangkat(form.options[key].text);
+	};
+
 	const submitForm = async (keepOpen: boolean) => {
 		formError.value = "";
 		savedMessage.value = "";
 		const isEssay = form.questionType.value === "essay";
+		optionKeys.forEach(rapikanOpsi);
 
 		if (!props.subjectId) {
 			formError.value = "Mata pelajaran tidak ditemukan.";
@@ -277,7 +283,8 @@
 							variant="outline"
 							color="primary"
 							:placeholder="requiredOptionKeys.includes(key) ? 'Wajib (teks atau gambar)' : 'Opsional'"
-							class="w-full">
+							class="w-full"
+							@blur="rapikanOpsi(key)">
 							<template #leading>
 								<span class="font-bold text-primary text-sm">{{ key }}</span>
 							</template>
@@ -301,6 +308,9 @@
 								@click="removeOptionImage(key)" />
 						</div>
 					</div>
+					<p class="sm:col-span-2 text-xs text-muted">
+						Pangkat di pilihan jawaban: ketik <code>3^2</code> menjadi 3², <code>x^(n+1)</code> menjadi xⁿ⁺¹, <code>H_2O</code> menjadi H₂O.
+					</p>
 				</div>
 
 				<UAlert

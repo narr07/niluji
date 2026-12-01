@@ -3,6 +3,8 @@
 // termasuk tata letak dua kolom; Word: lihat docxNaskahReader.ts). Lalu soal, opsi, bacaan,
 // dan kunci dibaca dari pola teksnya. Semua fungsi di sini murni supaya bisa diuji langsung.
 
+import { toSubscript, toSuperscript } from "./notasiMatematika";
+
 export interface PdfTextItem {
 	str: string
 	x: number
@@ -56,12 +58,22 @@ const groupRows = (items: PdfTextItem[]): TextRow[] => {
 		}
 	}
 	return rows.map((row) => {
+		// Garis dasar baris diambil dari teks berukuran utama. Teks yang jelas lebih kecil dan lebih
+		// tinggi adalah pangkat (2² dari Word "superscript"), yang lebih rendah adalah indeks (H₂O).
+		// Tanpa ini, "2² x 3²" terbaca "22 x 32".
+		const main = row.items.reduce((a, b) => (b.height > a.height ? b : a));
+		const scriptOf = (item: PdfTextItem) => {
+			if (!item.str.trim() || item.height >= main.height * 0.85) return item.str;
+			if (item.y < main.y - main.height * 0.15) return toSuperscript(item.str);
+			if (item.y > main.y + main.height * 0.1) return toSubscript(item.str);
+			return item.str;
+		};
 		let text = "";
 		let prevEnd = -Infinity;
 		for (const item of row.items.sort((a, b) => a.x - b.x)) {
 			const gap = item.x - prevEnd;
 			if (text && gap > Math.max(item.height, 1) * 0.12 && !/\s$/.test(text) && !/^\s/.test(item.str)) text += " ";
-			text += item.str;
+			text += scriptOf(item);
 			prevEnd = Math.max(prevEnd, item.x + item.width);
 		}
 		return { y: row.y, text: text.replace(/\s+/g, " ").trim() };
