@@ -4,6 +4,15 @@
 	const appName = ref("Niluji");
 	const appVersion = ref("");
 
+	// Cek pembaruan manual. Bila ada versi baru, jendela pembaruan (UpdateNotifier) terbuka.
+	const { checking, error: updateError, cek } = useUpdater();
+	const pesanUpdate = ref("");
+	const periksaPembaruan = async () => {
+		pesanUpdate.value = "";
+		const ada = await cek();
+		if (!ada && !updateError.value) pesanUpdate.value = "NILUJI sudah versi terbaru.";
+	};
+
 	onMounted(async () => {
 		try {
 			[appName.value, appVersion.value] = await Promise.all([getName(), getVersion()]);
@@ -44,6 +53,20 @@
 			<p class="text-sm text-toned leading-relaxed mt-4">
 				Guru mengelola bank soal, ujian, dan hasil dari satu aplikasi desktop; siswa
 				mengerjakan ujian lewat browser di jaringan lokal yang sama tanpa internet.
+			</p>
+			<div class="mt-4 flex flex-wrap items-center gap-3">
+				<UButton
+					icon="lucide:refresh-cw"
+					variant="soft"
+					:loading="checking"
+					@click="periksaPembaruan">
+					Cek pembaruan
+				</UButton>
+				<span v-if="pesanUpdate" class="text-sm text-success">{{ pesanUpdate }}</span>
+				<span v-else-if="updateError" class="text-sm text-error">{{ updateError }}</span>
+			</div>
+			<p class="text-xs text-muted mt-2">
+				NILUJI juga memeriksa pembaruan otomatis setiap kali dibuka saat ada internet.
 			</p>
 		</UCard>
 

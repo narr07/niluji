@@ -58,14 +58,35 @@ jobs:
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 
+      # Catatan rilis diambil dari bagian versi ini di CHANGELOG.md. Bagian sebelum garis "---"
+      # juga tampil di jendela pembaruan otomatis di aplikasi (lewat latest.json).
+      - name: Ambil catatan rilis dari CHANGELOG
+        id: notes
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          awk -v head="## v$VERSION " '/^## v/ { if (found) exit; if (index($0, head) == 1) { found = 1; next } } found' CHANGELOG.md > release-notes.md
+          {
+            echo "body<<EOF_CATATAN_RILIS"
+            cat release-notes.md
+            echo "EOF_CATATAN_RILIS"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and Publish Tauri Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Menandatangani file pembaruan. Kunci publiknya ada di tauri.conf.json (plugins.updater).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: NILUJI v__VERSION__
           releaseBody: |
+            ${{ steps.notes.outputs.body }}
+
+            ---
+
             ## Unduh Installer NILUJI v__VERSION__
 
             Pilih berkas installer sesuai sistem operasi komputer pengawas/proktor Anda:

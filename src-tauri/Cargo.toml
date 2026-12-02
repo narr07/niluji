@@ -1,6 +1,6 @@
 [package]
 name = "niluji"
-version = "1.8.0"
+version = "1.9.0"
 description = "NILUJI - Platform CBT offline untuk sekolah"
 authors = [ "narr07" ]
 license = "MIT"
@@ -23,6 +23,10 @@ features = [ ]
 tauri-plugin-shell = "2.3.4"
 tauri-plugin-dialog = "2"
 tauri-plugin-http = "=2.5.0"
+# Pembaruan otomatis dari GitHub Releases (file ditandatangani, diverifikasi dengan pubkey di
+# tauri.conf.json) dan membuka ulang aplikasi sesudah dipasang.
+tauri-plugin-updater = "=2.9.0"
+tauri-plugin-process = "=2.3.1"
 serde_json = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }
