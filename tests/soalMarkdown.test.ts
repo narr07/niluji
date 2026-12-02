@@ -3,7 +3,7 @@ import { describe, expect, it, mock } from "bun:test";
 mock.module("@tauri-apps/plugin-http", () => ({ fetch: async () => new Response("") }));
 
 const { parseSoalMarkdown } = await import("../app/composables/useBankSoalOnline");
-const { renderSoalMarkdown } = await import("../app/composables/useSoalMarkdown");
+const { renderSoalMarkdown, stripSoalMarkdown } = await import("../app/composables/useSoalMarkdown");
 
 const soal = (body: string) => `---\nkelas: 6\npelajaran: Uji\njenis: STS\n---\n\n## 1. Pilihan Ganda\n\n${body}\n`;
 
@@ -30,5 +30,42 @@ describe("renderSoalMarkdown", () => {
 		expect(html).not.toContain("<img");
 		expect(html).toContain("&lt;img");
 		expect(html).toContain("<strong>tebal</strong>");
+	});
+});
+
+describe("tabel di teks soal", () => {
+	const soalTabel = [
+		"Perhatikan tabel berikut!",
+		"",
+		"| No. | Alat |",
+		"| --- | --- |",
+		"| (1) | **setrika** \\| listrik |",
+		"| (2) | <b>lampu</b> |",
+		"",
+		"Pilih yang tepat ...."
+	].join("\n");
+
+	it("merender tabel markdown sebagai tabel HTML tanpa baris kosong di sekitarnya", () => {
+		const html = renderSoalMarkdown(soalTabel);
+		expect(html.startsWith("Perhatikan tabel berikut!<div")).toBe(true);
+		expect(html.endsWith("</div>Pilih yang tepat ....")).toBe(true);
+		expect(html).toContain("<th class=\"border border-default px-2 py-1 text-left align-top\">No.</th>");
+		expect(html).toContain("<strong>setrika</strong> | listrik</td>");
+		expect(html).toContain("&lt;b&gt;lampu&lt;/b&gt;");
+		expect(html).not.toContain("---");
+	});
+
+	it("tetap memakai <br> untuk pindah baris di luar tabel", () => {
+		expect(renderSoalMarkdown("satu\n\ndua")).toBe("satu<br><br>dua");
+	});
+
+	it("membuang semua baris kosong di sekitar tabel yang ditulis editor", () => {
+		const html = renderSoalMarkdown("Atas\n\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n\nBawah");
+		expect(html.startsWith("Atas<div")).toBe(true);
+		expect(html.endsWith("</div>Bawah")).toBe(true);
+	});
+
+	it("menampilkan tabel sebagai teks polos di pratinjau", () => {
+		expect(stripSoalMarkdown("| No. | Alat |\n| --- | --- |\n| (1) | lampu |")).toBe("No.  Alat\n(1)  lampu");
 	});
 });

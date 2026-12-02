@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it, mock } from "bun:test";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
-import { buildReadingLines, parseKunciLines } from "../app/composables/naskahSoalParser";
+import { buildReadingLines, parseKunciLines, readingTextLines } from "../app/composables/naskahSoalParser";
 import { assembleNaskahImport } from "../app/composables/useNaskahImport";
 import { openPdfDocument, readPdfPages } from "../app/composables/usePdfSoalImport";
 
@@ -35,7 +35,7 @@ describe("template Import PDF", () => {
 		const { rows, summary } = await assembleNaskahImport({
 			format: "pdf",
 			lines: naskah.lines,
-			kunciFile: parseKunciLines(kunci.lines.flatMap((l) => (l.kind === "text" ? [l.text] : []))),
+			kunciFile: parseKunciLines(readingTextLines(kunci.lines)),
 			pages: naskah.pages,
 			twoColumnPages: naskah.twoColumnPages,
 			loadImages: async () => ({ loaded: new Map(), failed: 0, unsupported: 0 })

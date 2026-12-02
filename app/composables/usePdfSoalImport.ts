@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { KunciMaps, PdfImageBox, PdfPageData, PdfTextItem } from "./naskahSoalParser";
 import type { LoadedImages, NaskahImportResult } from "./useNaskahImport";
-import { buildReadingLines, parseKunciLines } from "./naskahSoalParser";
+import { buildReadingLines, parseKunciLines, readingTextLines } from "./naskahSoalParser";
 import { assembleNaskahImport } from "./useNaskahImport";
 
 export type PdfJs = typeof import("pdfjs-dist");
@@ -175,7 +175,7 @@ const readKunciFile = async (pdfjs: PdfJs, bytes: Uint8Array): Promise<KunciMaps
 	try {
 		const { pages } = await readPdfPages(pdfjs, doc, false);
 		if (!hasText(pages)) throw new Error(`File kunci jawaban: ${SCAN_MESSAGE}`);
-		const texts = buildReadingLines(pages).lines.flatMap((l) => (l.kind === "text" ? [l.text] : []));
+		const texts = readingTextLines(buildReadingLines(pages).lines);
 		return parseKunciLines(texts);
 	} finally {
 		await doc.loadingTask.destroy();

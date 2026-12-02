@@ -1,11 +1,13 @@
 import type { ReadingLine } from "./naskahSoalParser";
 import JSZip from "jszip";
+import { readingTextLines } from "./naskahSoalParser";
 import { toSubscript, toSuperscript } from "./notasiMatematika";
 
 // Mengubah .docx menjadi baris teks seperti yang terlihat di Word, supaya bisa diurai oleh
 // pengurai naskah yang sama dengan PDF. Yang ditangani:
 // - nomor dan huruf otomatis dari daftar Word (numbering.xml), yang tidak tersimpan di teks;
-// - tabel: sel dalam satu baris disusun berdampingan, seperti tampilannya;
+// - tabel: tabel data di dalam soal tetap menjadi tabel; tabel tata letak (opsi, kolom halaman)
+//   dibaca dengan sel dalam satu baris disusun berdampingan, seperti tampilannya;
 // - tab, pindah baris manual, gambar sisipan, dan konten kotak teks.
 
 export interface DocxNaskah {
@@ -157,6 +159,13 @@ const rowLines = (cells: Cell[]) => {
 	return result;
 };
 
+// Tabel data: paling sedikit dua baris, ada baris dengan dua sel berisi, dan bukan tabel opsi
+// ("A" | "is") atau tabel yang dipakai sebagai kolom halaman (sel berisi banyak paragraf).
+const isDataTable = (rows: Cell[][]) =>
+	rows.length >= 2
+	&& rows.some((r) => r.filter((c) => c.lines.length).length >= 2)
+	&& !rows.some((r) => r.some((c) => c.lines.length > 3 || c.lines.some((t) => OPTION_LETTER_CELL.test(t.trim()))));
+
 export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => {
 	let zip: JSZip;
 	try {
@@ -288,8 +297,17 @@ export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => 
 				if (!closing) {
 					tables.push({ rows: [], row: null, cell: null });
 				} else {
-					const table = tables.pop();
-					if (table) emit([], []);
+					// Baris tabel bersarang sudah masuk ke sel induknya, jadi `rows` hanya terisi di tabel terluar.
+					const rows = tables.pop()?.rows ?? [];
+					if (rows.length && isDataTable(rows)) {
+						lines.push({ kind: "table", rows: rows.map((r) => r.map((c) => c.lines.join(" "))), lines: rows.flatMap(rowLines), page: 0 });
+						for (const id of rows.flatMap((r) => r.flatMap((c) => c.images))) lines.push({ kind: "image", imageId: id, page: 0 });
+					} else {
+						for (const r of rows) {
+							for (const t of rowLines(r)) lines.push({ kind: "text", text: t, page: 0 });
+							for (const id of r.flatMap((c) => c.images)) lines.push({ kind: "image", imageId: id, page: 0 });
+						}
+					}
 				}
 				break;
 			case "w:tr": {
@@ -300,18 +318,16 @@ export const readDocxNaskah = async (bytes: Uint8Array): Promise<DocxNaskah> => 
 				} else if (table.row) {
 					const cells = table.row;
 					table.row = null;
-					// Baris selesai dikirim ke luar tabel (atau ke sel induk bila tabel bersarang).
+					// Baris tabel bersarang langsung masuk ke sel induk; baris tabel terluar dikumpulkan
+					// sampai tabelnya selesai, lalu diputuskan apakah tabel data atau tata letak.
 					const saved = table.cell;
 					table.cell = null;
 					const parent = tables.length > 1 ? tables[tables.length - 2] : undefined;
-					const texts = rowLines(cells);
-					const rowImages = cells.flatMap((c) => c.images);
 					if (parent?.cell) {
-						parent.cell.lines.push(...texts);
-						parent.cell.images.push(...rowImages);
+						parent.cell.lines.push(...rowLines(cells));
+						parent.cell.images.push(...cells.flatMap((c) => c.images));
 					} else {
-						for (const t of texts) lines.push({ kind: "text", text: t, page: 0 });
-						for (const id of rowImages) lines.push({ kind: "image", imageId: id, page: 0 });
+						table.rows.push(cells);
 					}
 					table.cell = saved;
 				}
@@ -339,5 +355,4 @@ const IMAGE_TYPES = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 export const isSupportedDocxImage = (path: string) => IMAGE_TYPES.has(path.split(".").pop()?.toLowerCase() ?? "");
 
 // Teks polos dokumen Word, misalnya untuk file kunci jawaban.
-export const readDocxTextLines = async (bytes: Uint8Array) =>
-	(await readDocxNaskah(bytes)).lines.flatMap((l) => (l.kind === "text" ? [l.text] : []));
+export const readDocxTextLines = async (bytes: Uint8Array) => readingTextLines((await readDocxNaskah(bytes)).lines);

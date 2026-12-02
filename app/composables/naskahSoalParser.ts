@@ -32,7 +32,26 @@ export interface PdfPageData {
 
 export type ReadingLine =
 	| { kind: "text", text: string, page: number }
-	| { kind: "image", imageId: string, page: number };
+	| { kind: "image", imageId: string, page: number }
+	// Tabel data di dalam soal ("No. | Alat | Perubahan Energi"). `lines` adalah bacaan baris per
+	// baris seperti sebelum tabel dikenali, dipakai bila tabel itu ternyata tata letak (soal, opsi,
+	// atau kunci yang disusun dalam tabel).
+	| { kind: "table", rows: string[][], lines: string[], page: number };
+
+// Teks polos semua baris, tabel dibaca baris per baris. Untuk file kunci jawaban.
+export const readingTextLines = (lines: ReadingLine[]): string[] =>
+	lines.flatMap((l) => (l.kind === "text" ? [l.text] : l.kind === "table" ? l.lines : []));
+
+const escapeCell = (cell: string) => cell.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|");
+
+// Tabel ditulis sebagai tabel markdown (GFM), yang dibaca oleh editor soal dan halaman ujian.
+export const tableToMarkdownLines = (rows: string[][]): string[] => {
+	const width = Math.max(...rows.map((r) => r.length));
+	const line = (cells: string[]) => `| ${Array.from({ length: width }, (_, i) => escapeCell(cells[i] ?? "")).join(" | ")} |`;
+	return [line(rows[0]!), line(Array.from({ length: width }, () => "---")), ...rows.slice(1).map(line)];
+};
+
+const isTableLine = (line: string) => line.startsWith("|");
 
 export interface ReadingResult {
 	lines: ReadingLine[]
@@ -42,7 +61,13 @@ export interface ReadingResult {
 const FOOTER_BAND = 0.08;
 const QUESTION_LIKE = /^\d{1,3}\s*[.)]/;
 
-interface TextRow { y: number, text: string }
+// Potongan teks dalam satu baris yang dipisah celah lebar, calon sel tabel.
+interface TextCell { x0: number, x1: number, text: string }
+interface TextRow { y: number, height: number, text: string, cells: TextCell[] }
+
+// Celah antarkata paling lebar sekitar setengah tinggi huruf, sedangkan celah antarkolom tabel
+// (tepi sel + sisa lebar kolom) hampir selalu lebih dari satu tinggi huruf.
+const CELL_GAP = 1;
 
 const groupRows = (items: PdfTextItem[]): TextRow[] => {
 	const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -68,16 +93,124 @@ const groupRows = (items: PdfTextItem[]): TextRow[] => {
 			if (item.y > main.y + main.height * 0.1) return toSubscript(item.str);
 			return item.str;
 		};
-		let text = "";
-		let prevEnd = -Infinity;
-		for (const item of row.items.sort((a, b) => a.x - b.x)) {
-			const gap = item.x - prevEnd;
-			if (text && gap > Math.max(item.height, 1) * 0.12 && !/\s$/.test(text) && !/^\s/.test(item.str)) text += " ";
-			text += scriptOf(item);
-			prevEnd = Math.max(prevEnd, item.x + item.width);
+		const joinItems = (list: PdfTextItem[]) => {
+			let text = "";
+			let prevEnd = -Infinity;
+			for (const item of list) {
+				const gap = item.x - prevEnd;
+				if (text && gap > Math.max(item.height, 1) * 0.12 && !/\s$/.test(text) && !/^\s/.test(item.str)) text += " ";
+				text += scriptOf(item);
+				prevEnd = Math.max(prevEnd, item.x + item.width);
+			}
+			return text.replace(/\s+/g, " ").trim();
+		};
+		const sorted = row.items.sort((a, b) => a.x - b.x);
+		const segments: PdfTextItem[][] = [];
+		let segmentEnd = -Infinity;
+		for (const item of sorted.filter((it) => it.str.trim())) {
+			if (!segments.length || item.x - segmentEnd >= main.height * CELL_GAP) segments.push([]);
+			segments.at(-1)!.push(item);
+			segmentEnd = Math.max(segmentEnd, item.x + item.width);
 		}
-		return { y: row.y, text: text.replace(/\s+/g, " ").trim() };
+		const cells = segments.map((seg) => ({
+			x0: seg[0]!.x,
+			x1: Math.max(...seg.map((it) => it.x + it.width)),
+			text: joinItems(seg)
+		}));
+		return { y: row.y, height: main.height, text: joinItems(sorted), cells };
 	}).filter((row) => row.text.length > 0);
+};
+
+interface FoundTable { start: number, end: number, rows: string[][] }
+
+// Tabel di PDF dikenali dari tiga baris berurutan atau lebih yang terpecah di lorong kosong yang
+// sama. Baris lanjutan (isi sel yang terpotong ke baris berikutnya) hanya berisi satu potongan
+// yang menjorok ke kolom lain, dan disambung ke sel di atasnya.
+const findTablesInRows = (rows: TextRow[]): FoundTable[] => {
+	const found: FoundTable[] = [];
+	const near = (upper: TextRow, lower: TextRow) => lower.y - upper.y <= Math.max(upper.height, lower.height) * 2.5;
+	for (let i = 0; i < rows.length; i++) {
+		if (rows[i]!.cells.length < 2) continue;
+		const left = rows[i]!.cells[0]!.x0;
+		let end = i + 1;
+		while (end < rows.length) {
+			const row = rows[end]!;
+			const prev = rows[end - 1]!;
+			if (!near(prev, row)) break;
+			if (row.cells.length >= 2 || (row.cells.length === 1 && row.cells[0]!.x0 > left + row.height * 2)) end++;
+			else break;
+		}
+
+		const table = buildTable(rows.slice(i, end));
+		if (!table) continue;
+
+		// Judul kolom yang terdiri dari beberapa baris ("Ketinggian (meter di atas permukaan" / "laut)")
+		// tidak sejajar dengan baris data, jadi terbaca sebagai baris-baris tunggal di atas tabel. Baris
+		// itu ikut menjadi judul bila setiap potongannya hanya mengenai satu kolom dan bersama-sama
+		// mengisi paling sedikit dua kolom.
+		const overlapping = (cell: TextCell) => table.columns.flatMap(([a, b], k) => (cell.x0 < b && cell.x1 > a ? [k] : []));
+		const floor = found.at(-1)?.end ?? 0;
+		let top = i;
+		while (top > floor && i - top < 3 && near(rows[top - 1]!, rows[top]!) && rows[top - 1]!.cells.every((c) => overlapping(c).length === 1)) top--;
+		const header = table.columns.map(() => "");
+		for (const row of rows.slice(top, i)) {
+			for (const cell of row.cells) {
+				const k = overlapping(cell)[0]!;
+				header[k] = `${header[k]} ${cell.text}`.trim();
+			}
+		}
+		const withHeader = header.filter(Boolean).length >= 2;
+		found.push({ start: withHeader ? top : i, end: i + table.used, rows: withHeader ? [header, ...table.rows] : table.rows });
+		i += table.used - 1;
+	}
+	return found;
+};
+
+// Label opsi ("b." | "menutup sakelar ...") yang dipisah tab dari teksnya juga membentuk kolom.
+const OPTION_LABEL_CELL = /^\(?[a-eA-E]\s*[.)]?$/;
+
+const buildTable = (run: TextRow[]): { rows: string[][], used: number, columns: [number, number][] } | null => {
+	let used = run.length;
+	for (;;) {
+		const multi = run.slice(0, used).filter((r) => r.cells.length >= 2);
+		if (multi.length < 3) return null;
+		// Kolom = gabungan rentang potongan teks yang saling tumpang tindih.
+		const spans = multi.flatMap((r) => r.cells.map((c) => [c.x0, c.x1] as [number, number])).sort((a, b) => a[0] - b[0]);
+		const columns: [number, number][] = [];
+		for (const [x0, x1] of spans) {
+			const last = columns.at(-1);
+			if (last && x0 <= last[1]) last[1] = Math.max(last[1], x1);
+			else columns.push([x0, x1]);
+		}
+		if (columns.length < 2) return null;
+		const columnOf = (cell: TextCell) => columns.findIndex(([a, b]) => cell.x0 >= a - 1 && cell.x1 <= b + 1);
+
+		// Baris lanjutan yang melintasi lorong kolom bukan bagian tabel: tabel berhenti di situ.
+		const cut = run.slice(0, used).findIndex((r) => r.cells.length === 1 && columnOf(r.cells[0]!) === -1);
+		if (cut !== -1) {
+			used = cut;
+			continue;
+		}
+
+		const grid: string[][] = [];
+		for (const row of run.slice(0, used)) {
+			if (row.cells.length === 1) {
+				const target = grid.at(-1);
+				const k = columnOf(row.cells[0]!);
+				if (target) target[k] = `${target[k]} ${row.cells[0]!.text}`.trim();
+				continue;
+			}
+			const cells = columns.map(() => "");
+			for (const cell of row.cells) {
+				const k = columnOf(cell);
+				cells[k] = `${cells[k]} ${cell.text}`.trim();
+			}
+			if (cells.filter(Boolean).length < 2) return null;
+			grid.push(cells);
+		}
+		if (grid.every((r) => OPTION_LABEL_CELL.test(r[0]!))) return null;
+		return { rows: grid, used, columns };
+	}
 };
 
 interface ColumnSplit { x: number, headerBottom: number, footerTop: number }
@@ -128,9 +261,25 @@ const findColumnSplit = (page: PdfPageData): ColumnSplit | null => {
 
 interface Placed { y: number, line: ReadingLine }
 
+const rowLines = (rows: TextRow[], page: number): Placed[] => {
+	const placed: Placed[] = [];
+	const tables = findTablesInRows(rows);
+	for (let i = 0; i < rows.length; i++) {
+		const table = tables.find((t) => t.start === i);
+		if (table) {
+			const lines = rows.slice(table.start, table.end).map((r) => r.text);
+			placed.push({ y: rows[i]!.y, line: { kind: "table", rows: table.rows, lines, page } });
+			i = table.end - 1;
+			continue;
+		}
+		placed.push({ y: rows[i]!.y, line: { kind: "text", text: rows[i]!.text, page } });
+	}
+	return placed;
+};
+
 const orderRegion = (rows: TextRow[], images: PdfImageBox[], page: number): ReadingLine[] => {
 	const placed: Placed[] = [
-		...rows.map((r) => ({ y: r.y, line: { kind: "text", text: r.text, page } as ReadingLine })),
+		...rowLines(rows, page),
 		// Gambar diurutkan memakai titik tengahnya, supaya gambar di samping teks soal tetap ikut soal itu.
 		...images.map((img) => ({ y: img.y + img.height / 2, line: { kind: "image", imageId: img.id, page } as ReadingLine }))
 	];
@@ -172,26 +321,29 @@ const PAGE_NUMBER = /^(?:halaman|hal\.?|page)?\s*[-–—]?\s*\d{1,3}\s*[-–—
 // Kepala dan kaki halaman (nama sekolah, "Halaman 2 dari 4") berulang di setiap halaman dan
 // akan menempel ke soal terakhir halaman itu kalau tidak dibuang.
 const dropRepeatedHeaders = (perPage: ReadingLine[][]): ReadingLine[] => {
+	// Kepala halaman berbentuk tabel (nama sekolah | kelas | mapel) ikut dicek sebagai satu baris.
+	const textOf = (line: ReadingLine) => (line.kind === "text" ? line.text : line.kind === "table" ? line.lines.join(" ") : "");
 	const edgeIndexes = (lines: ReadingLine[]) => {
-		const textIdx = lines.map((l, i) => (l.kind === "text" ? i : -1)).filter((i) => i >= 0);
+		const textIdx = lines.map((l, i) => (l.kind !== "image" ? i : -1)).filter((i) => i >= 0);
 		return new Set([...textIdx.slice(0, 2), ...textIdx.slice(-2)]);
 	};
 	const keyOf = (text: string) => text.toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").trim();
 	const counts = new Map<string, number>();
 	for (const lines of perPage) {
 		const keys = new Set<string>();
-		for (const i of edgeIndexes(lines)) keys.add(keyOf((lines[i] as { text: string }).text));
+		for (const i of edgeIndexes(lines)) keys.add(keyOf(textOf(lines[i]!)));
 		for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
 	}
 	const threshold = Math.max(2, Math.ceil(perPage.length * 0.6));
 	return perPage.flatMap((lines) => {
 		const edges = edgeIndexes(lines);
 		return lines.filter((line, i) => {
-			if (line.kind !== "text" || !edges.has(i)) return true;
-			if (PAGE_NUMBER.test(line.text)) return false;
+			if (line.kind === "image" || !edges.has(i)) return true;
+			const text = textOf(line);
+			if (PAGE_NUMBER.test(text)) return false;
 			// Baris soal atau opsi yang kebetulan sama di dua halaman bukan kepala halaman.
-			if (QUESTION_LIKE.test(line.text) || /^\(?[a-e]\s*[.)]\s/i.test(line.text)) return true;
-			return !(perPage.length >= 2 && (counts.get(keyOf(line.text)) ?? 0) >= threshold);
+			if (QUESTION_LIKE.test(text) || /^\(?[a-e]\s*[.)]\s/i.test(text)) return true;
+			return !(perPage.length >= 2 && (counts.get(keyOf(text)) ?? 0) >= threshold);
 		});
 	});
 };
@@ -278,12 +430,14 @@ interface StimulusDraft extends PdfStimulus {
 	to: number | null
 }
 
-export const parseNaskahLines = (lines: ReadingLine[]): NaskahParseResult => {
-	const texts = lines.map((l) => (l.kind === "text" ? l.text : ""));
+export const parseNaskahLines = (input: ReadingLine[]): NaskahParseResult => {
+	// Salinan, karena tabel tata letak dipecah menjadi baris teks di tempat.
+	const lines = [...input];
+	const texts = lines.map((l) => (l.kind === "text" ? l.text : l.kind === "table" ? l.lines.join(" ") : ""));
 	const nextTextIndexes = (from: number, count: number) => {
 		const found: number[] = [];
 		for (let i = from + 1; i < lines.length && found.length < count; i++) {
-			if (lines[i]!.kind === "text") found.push(i);
+			if (lines[i]!.kind !== "image") found.push(i);
 		}
 		return found;
 	};
@@ -298,7 +452,10 @@ export const parseNaskahLines = (lines: ReadingLine[]): NaskahParseResult => {
 			kunciStart = i;
 			break;
 		}
-		const ahead = nextTextIndexes(i, 12).map((j) => texts[j]!);
+		const ahead = nextTextIndexes(i, 12).flatMap((j) => {
+			const next = lines[j]!;
+			return next.kind === "table" ? next.lines : [texts[j]!];
+		});
 		const hasAnswers = ahead.some(isKunciPairLine) || ahead.filter((t) => QUESTION_START.test(t)).length >= 2;
 		// Kalimat petunjuk seperti "Kunci jawaban ditulis di lembar jawaban" bukan judul bagian kunci.
 		const looksLikeHeading = !rest || rest === rest.toUpperCase() || i > lines.length * 0.5;
@@ -307,10 +464,10 @@ export const parseNaskahLines = (lines: ReadingLine[]): NaskahParseResult => {
 			break;
 		}
 	}
-	const end = kunciStart === -1 ? lines.length : kunciStart;
+	let end = kunciStart === -1 ? lines.length : kunciStart;
 	const kunciLines = kunciStart === -1
 		? []
-		: [texts[kunciStart]!.replace(KUNCI_HEADING, "").replace(/^\s*[:.-]\s*/, ""), ...texts.slice(kunciStart + 1)].filter(Boolean);
+		: [texts[kunciStart]!.replace(KUNCI_HEADING, "").replace(/^\s*[:.-]\s*/, ""), ...readingTextLines(lines.slice(kunciStart + 1))].filter(Boolean);
 
 	const blocks: SoalBlock[] = [];
 	const missingNumbers: number[] = [];
@@ -334,9 +491,11 @@ export const parseNaskahLines = (lines: ReadingLine[]): NaskahParseResult => {
 	const linesUntilNextStart = (from: number) => {
 		const result: string[] = [];
 		for (let j = from + 1; j < end; j++) {
-			if (lines[j]!.kind !== "text") continue;
+			const line = lines[j]!;
+			if (line.kind === "image") continue;
 			if (QUESTION_START.test(texts[j]!)) return { lines: result, nextStart: j };
-			result.push(texts[j]!);
+			if (line.kind === "table") result.push(...line.lines);
+			else result.push(texts[j]!);
 		}
 		return { lines: result, nextStart: -1 };
 	};
@@ -361,6 +520,24 @@ export const parseNaskahLines = (lines: ReadingLine[]): NaskahParseResult => {
 		if (line.kind === "image") {
 			if (current) current.imageIds.push(line.imageId);
 			else if (draft) draft.imageIds.push(line.imageId);
+			continue;
+		}
+		if (line.kind === "table") {
+			const target = (current as SoalBlock | null)?.lines ?? (draft as StimulusDraft | null)?.lines;
+			// Tabel yang memuat nomor soal berikutnya atau rangkaian opsi adalah tata letak naskah,
+			// bukan tabel data di dalam soal. Nomor di tabel data mulai dari 1 lagi ("No. 1, 2, 3").
+			const firstNumber = line.lines.map((t) => Number(QUESTION_START.exec(t)?.[1] ?? 0)).find((n) => n > 0);
+			const optionRows = line.lines.filter((t) => OPTION_PREFIX.test(t)).length;
+			const layout = firstNumber === lastNumber + 1 || optionRows >= 2 || Boolean(extractOptions(line.lines).options);
+			if (target && !inPetunjuk && !layout) {
+				target.push(...tableToMarkdownLines(line.rows));
+				continue;
+			}
+			const expanded = line.lines.map((text): ReadingLine => ({ kind: "text", text, page: line.page }));
+			lines.splice(i, 1, ...expanded);
+			texts.splice(i, 1, ...line.lines);
+			end += expanded.length - 1;
+			i--;
 			continue;
 		}
 		const text = line.text;
@@ -486,15 +663,21 @@ const clean = (s: string) => s.replace(/(?:[.…_]\s?){5,}/g, "....").replace(/\
 const LIST_ITEM = /^(?:(?:\d{1,2}|[a-eA-E])\s*[.)]|\((?:\d{1,2}|[a-eA-E])\)|[•▪◦\-–])\s*\S/;
 
 // Baris PDF adalah baris tampilan, jadi baris yang terpotong karena lebar halaman disambung lagi.
-// Pindah baris dipertahankan untuk butir daftar, kutipan, dan awal kalimat baru.
+// Pindah baris dipertahankan untuk butir daftar, kutipan, dan awal kalimat baru. Tabel markdown
+// dipisah baris kosong dari teks di sekitarnya, seperti yang dibutuhkan pembaca markdown.
 export const joinSoalLines = (lines: string[]) => {
 	const cleaned = lines.map(clean).filter(Boolean);
-	const widest = Math.max(0, ...cleaned.map((l) => l.length));
+	const widest = Math.max(0, ...cleaned.filter((l) => !isTableLine(l)).map((l) => l.length));
 	let out = "";
 	let previous = "";
 	for (const line of cleaned) {
 		if (!out) {
 			out = line;
+			previous = line;
+			continue;
+		}
+		if (isTableLine(line) || isTableLine(previous)) {
+			out += (isTableLine(line) === isTableLine(previous) ? "\n" : "\n\n") + line;
 			previous = line;
 			continue;
 		}
@@ -511,6 +694,8 @@ export const joinSoalLines = (lines: string[]) => {
 const findMarkers = (text: string): OptionMarker[] =>
 	[...text.matchAll(OPTION_MARKER)].flatMap((m) => {
 		const index = m.index!;
+		// Huruf di dalam sel tabel ("| a. | setrika |") bukan opsi jawaban.
+		if (text[text.lastIndexOf("\n", index - 1) + 1] === "|") return [];
 		const lineStart = index === 0 || text[index - 1] === "\n";
 		const next = m[3] ?? "";
 		const after = m[4] ?? "";

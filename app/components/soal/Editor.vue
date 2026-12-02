@@ -3,6 +3,7 @@
 	import { open as openDialog } from "@tauri-apps/plugin-dialog";
 	import type { EditorToolbarItem } from "@nuxt/ui";
 	import type { Editor } from "@tiptap/vue-3";
+	import { TableKit } from "@tiptap/extension-table";
 
 	defineProps<{
 		placeholder?: string
@@ -34,8 +35,22 @@
 		value.value = newVal;
 	};
 
-	// Cuma format dasar yang dipakai (tebal/miring/garis bawah/coret) — tidak ada tabel, AI, atau
-	// kolaborasi seperti template referensinya, karena soal cukup butuh format teks sederhana saja.
+	// Cuma format dasar yang dipakai (tebal/miring/garis bawah/coret) plus tabel — tidak ada AI atau
+	// kolaborasi seperti template referensinya. Tabel diperlukan karena soal hasil impor PDF/Word
+	// bisa memuat tabel (disimpan sebagai tabel markdown); tanpa ekstensi ini tabelnya rusak saat diedit.
+	const extensions = [TableKit.configure({ table: { resizable: false } })];
+
+	const tabelItems = (editor: Editor) => [
+		[{ label: "Sisipkan tabel 3 × 3", icon: "lucide:table", onSelect: () => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() }],
+		[
+			{ label: "Tambah baris di bawah", icon: "lucide:between-horizontal-start", onSelect: () => editor.chain().focus().addRowAfter().run() },
+			{ label: "Tambah kolom di kanan", icon: "lucide:between-vertical-start", onSelect: () => editor.chain().focus().addColumnAfter().run() },
+			{ label: "Hapus baris", icon: "lucide:rows-3", onSelect: () => editor.chain().focus().deleteRow().run() },
+			{ label: "Hapus kolom", icon: "lucide:columns-3", onSelect: () => editor.chain().focus().deleteColumn().run() }
+		],
+		[{ label: "Hapus tabel", icon: "lucide:trash-2", color: "error" as const, onSelect: () => editor.chain().focus().deleteTable().run() }]
+	];
+
 	// Gambar TIDAK dijadikan node editor asli (Tiptap) — tetap 1 file per soal, tapi tombol
 	// "Sisipkan Gambar" langsung buka file picker & upload, lalu naruh PENANDA posisi ([[gambar]])
 	// persis di titik kursor terakhir — jadi satu klik, bukan dua langkah terpisah yang membingungkan.
@@ -90,6 +105,7 @@
 	<UEditor
 		:model-value="internalValue"
 		content-type="markdown"
+		:extensions="extensions"
 		:placeholder="placeholder ?? 'Tulis soal di sini...'"
 		class="rounded-md border border-default"
 		:ui="{ base: 'p-3', content: 'min-h-32 max-h-[60vh] resize-y overflow-auto' }"
@@ -127,6 +143,17 @@
 								icon="lucide:sigma"
 								trailing-icon="lucide:chevron-down"
 								aria-label="Sisipkan simbol matematika" />
+						</UTooltip>
+					</UDropdownMenu>
+					<UDropdownMenu :items="tabelItems(editor)">
+						<UTooltip text="Tabel: sisipkan, tambah/hapus baris dan kolom (taruh kursor di dalam tabel)">
+							<UButton
+								size="sm"
+								variant="ghost"
+								color="neutral"
+								icon="lucide:table"
+								trailing-icon="lucide:chevron-down"
+								aria-label="Tabel" />
 						</UTooltip>
 					</UDropdownMenu>
 				</div>

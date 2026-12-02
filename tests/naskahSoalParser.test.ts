@@ -417,3 +417,125 @@ describe("variasi susunan opsi", () => {
 		expect(rows[2]!.soal).toBe("Translate into English!\na. 65\nb. 70");
 	});
 });
+
+describe("tabel di dalam soal", () => {
+	// Tabel "No. | Alat | Perubahan Energi" seperti di naskah IPA: tiap sel diletakkan di kolomnya.
+	const tableRow = (y: number, ...cells: [string, number][]) => cells.flatMap(([text, x]) => textAt(text, x, y));
+	const energiPage = (): PdfPageData => ({
+		width: 600,
+		height: 840,
+		items: [
+			...textAt("4. Soal sebelumnya", 50, 60),
+			...textAt("a. x b. y c. z d. w", 50, 74),
+			...textAt("5. Perhatikan tabel berikut!", 50, 88),
+			...tableRow(102, ["No.", 60], ["Alat", 110], ["Perubahan Energi", 240]),
+			...tableRow(116, ["(1)", 60], ["setrika listrik", 110], ["energi listrik menjadi energi panas", 240]),
+			...tableRow(130, ["(2)", 60], ["lampu", 110], ["energi listrik menjadi energi bunyi", 240]),
+			...tableRow(144, ["(3)", 60], ["kipas angin", 110], ["energi listrik menjadi energi gerak", 240]),
+			...tableRow(158, ["(4)", 60], ["televisi", 110], ["energi listrik menjadi energi cahaya", 240]),
+			...textAt("dan bunyi", 240, 172),
+			...textAt("Pasangan alat dan perubahan energi yang tepat ditunjukkan oleh nomor ....", 50, 186),
+			...textAt("a. (1) dan (2) b. (1) dan (3) c. (2) dan (3) d. (3) dan (4)", 50, 200)
+		],
+		images: []
+	});
+
+	it("mengenali tabel PDF beserta isi sel yang terpotong ke baris berikutnya", () => {
+		const { lines } = buildReadingLines([energiPage()]);
+		const table = lines.find((l) => l.kind === "table");
+		expect(table?.kind === "table" && table.rows).toEqual([
+			["No.", "Alat", "Perubahan Energi"],
+			["(1)", "setrika listrik", "energi listrik menjadi energi panas"],
+			["(2)", "lampu", "energi listrik menjadi energi bunyi"],
+			["(3)", "kipas angin", "energi listrik menjadi energi gerak"],
+			["(4)", "televisi", "energi listrik menjadi energi cahaya dan bunyi"]
+		]);
+	});
+
+	it("menyimpan tabel sebagai tabel markdown di teks soal dan tetap membaca opsinya", () => {
+		const naskah = parseNaskahLines(buildReadingLines([energiPage()]).lines);
+		const rows = buildSoalRows({ blocks: naskah.blocks });
+		expect(rows[1]!.soal).toBe([
+			"Perhatikan tabel berikut!",
+			"",
+			"| No. | Alat | Perubahan Energi |",
+			"| --- | --- | --- |",
+			"| (1) | setrika listrik | energi listrik menjadi energi panas |",
+			"| (2) | lampu | energi listrik menjadi energi bunyi |",
+			"| (3) | kipas angin | energi listrik menjadi energi gerak |",
+			"| (4) | televisi | energi listrik menjadi energi cahaya dan bunyi |",
+			"",
+			"Pasangan alat dan perubahan energi yang tepat ditunjukkan oleh nomor ...."
+		].join("\n"));
+		expect(rows[1]!.options).toEqual(["(1) dan (2)", "(1) dan (3)", "(2) dan (3)", "(3) dan (4)", ""]);
+		expect(rows.map((r) => r.number)).toEqual([4, 5]);
+	});
+
+	it("membaca tabel tata letak yang memuat nomor soal sebagai teks biasa", () => {
+		const lines: ReadingLine[] = [
+			{ kind: "text", text: "1. Soal pertama", page: 0 },
+			{ kind: "text", text: "a. x b. y c. z", page: 0 },
+			{ kind: "table", rows: [["2.", "Soal kedua"], ["", "a. x b. y c. z"], ["3.", "Soal ketiga"]], lines: ["2. Soal kedua", "a. x b. y c. z", "3. Soal ketiga"], page: 0 },
+			{ kind: "text", text: "a. x b. y c. z", page: 0 }
+		];
+		const rows = buildSoalRows({ blocks: parseNaskahLines(lines).blocks });
+		expect(rows.map((r) => [r.number, r.soal])).toEqual([[1, "Soal pertama"], [2, "Soal kedua"], [3, "Soal ketiga"]]);
+	});
+
+	it("membaca tabel kunci jawaban di akhir naskah", () => {
+		const lines: ReadingLine[] = [
+			...textLines(["1. Soal satu", "a. x b. y c. z", "2. Soal dua", "a. x b. y c. z", "KUNCI JAWABAN"]),
+			{ kind: "table", rows: [["No", "Jawaban"], ["1", "B"], ["2", "C"]], lines: ["No Jawaban", "1 B", "2 C"], page: 0 }
+		];
+		const naskah = parseNaskahLines(lines);
+		const rows = buildSoalRows({ blocks: naskah.blocks, kunciNaskah: parseKunciLines(naskah.kunciLines) });
+		expect(rows.map((r) => r.kunci)).toEqual(["B", "C"]);
+	});
+
+	// Dua pola dari naskah SAS IPAS kelas 5 (PDF hasil ekspor Word).
+	it("tidak menganggap label opsi yang dipisah tab dari teksnya sebagai tabel", () => {
+		const tableRow = (y: number, ...cells: [string, number][]) => cells.flatMap(([text, x]) => textAt(text, x, y));
+		const data: PdfPageData = {
+			width: 600,
+			height: 840,
+			items: [
+				...textAt("1. Agar lampu menyala, yang harus dilakukan adalah ....", 50, 60),
+				...tableRow(74, ["a.", 78], ["memperpanjang kabel penghubung", 100]),
+				...tableRow(88, ["b.", 78], ["menutup sakelar agar rangkaian tersambung", 100]),
+				...tableRow(102, ["c.", 78], ["melepas salah satu baterai dari rangkaian", 100]),
+				...tableRow(116, ["d.", 78], ["memutus kabel yang menuju ke lampu", 100])
+			],
+			images: []
+		};
+		const { lines } = buildReadingLines([data]);
+		expect(lines.some((l) => l.kind === "table")).toBe(false);
+		const rows = buildSoalRows({ blocks: parseNaskahLines(lines).blocks });
+		expect(rows[0]!.options[1]).toBe("menutup sakelar agar rangkaian tersambung");
+	});
+
+	it("menggabungkan judul kolom yang terdiri dari beberapa baris", () => {
+		const data: PdfPageData = {
+			width: 600,
+			height: 840,
+			items: [
+				...textAt("24. Perhatikan data ketinggian beberapa desa berikut!", 50, 60),
+				...textAt("Ketinggian (meter di atas permukaan", 200, 76),
+				...textAt("Nama Desa", 100, 83),
+				...textAt("laut)", 287, 90),
+				...["Desa K|1.250", "Desa L|450", "Desa M|90"].flatMap((row, i) => {
+					const [desa, tinggi] = row.split("|");
+					return [...textAt(desa!, 110, 104 + i * LINE_HEIGHT), ...textAt(tinggi!, 290, 104 + i * LINE_HEIGHT)];
+				}),
+				...textAt("Desa yang terletak di dataran rendah adalah ....", 50, 150)
+			],
+			images: []
+		};
+		const table = buildReadingLines([data]).lines.find((l) => l.kind === "table");
+		expect(table?.kind === "table" && table.rows).toEqual([
+			["Nama Desa", "Ketinggian (meter di atas permukaan laut)"],
+			["Desa K", "1.250"],
+			["Desa L", "450"],
+			["Desa M", "90"]
+		]);
+	});
+});

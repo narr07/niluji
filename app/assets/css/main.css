@@ -43,3 +43,39 @@
 	background-color: var(--ui-primary);
 	color: var(--ui-bg);
 }
+
+/* Tabel di editor soal (UEditor/Tiptap belum punya gaya tabel bawaan). Halaman ujian memakai
+   kelas Tailwind dari renderSoalMarkdown, jadi tampilannya disamakan di sini. */
+.tiptap table {
+	border-collapse: collapse;
+	margin: 0.5rem 0;
+	font-size: 0.875rem;
+}
+
+.tiptap th,
+.tiptap td {
+	border: 1px solid var(--ui-border);
+	padding: 0.25rem 0.5rem;
+	text-align: left;
+	vertical-align: top;
+	min-width: 3rem;
+	position: relative;
+}
+
+.tiptap th {
+	font-weight: 600;
+}
+
+.tiptap th p,
+.tiptap td p {
+	margin: 0;
+}
+
+.tiptap .selectedCell::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--ui-bg-accented);
+	opacity: 0.5;
+	pointer-events: none;
+}

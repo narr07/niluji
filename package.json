@@ -59,6 +59,7 @@
 		"@tiptap/extension-image": "3.32.2",
 		"@tiptap/extension-mention": "3.32.2",
 		"@tiptap/extension-placeholder": "3.32.2",
+		"@tiptap/extension-table": "3.32.2",
 		"@tiptap/markdown": "3.32.2",
 		"@tiptap/pm": "3.32.2",
 		"@tiptap/starter-kit": "3.32.2",

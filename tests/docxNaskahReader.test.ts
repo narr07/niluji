@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import JSZip from "jszip";
 import { readDocxNaskah } from "../app/composables/docxNaskahReader";
+import { readingTextLines } from "../app/composables/naskahSoalParser";
 import { importSoalFromDocx } from "../app/composables/useDocxSoalImport";
 
 const W = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
@@ -36,7 +37,7 @@ const makeDocx = async (body: string, numbering = NUMBERING) => {
 	return zip.generateAsync({ type: "uint8array" });
 };
 
-const texts = async (body: string) => (await readDocxNaskah(await makeDocx(body))).lines.flatMap((l) => (l.kind === "text" ? [l.text] : []));
+const texts = async (body: string) => readingTextLines((await readDocxNaskah(await makeDocx(body))).lines);
 
 describe("readDocxNaskah", () => {
 	it("menuliskan nomor dan huruf dari penomoran otomatis Word", async () => {
@@ -60,6 +61,17 @@ describe("readDocxNaskah", () => {
 	it("membaca tabel opsi berisi sel huruf dan sel jawaban berdampingan", async () => {
 		const lines = await texts(`${p("1. Joshua and his friend . . . going to school.")}<w:tbl>${row("A", "is", "B", "are")}${row("C", "was", "D", "were")}</w:tbl>`);
 		expect(lines).toEqual(["1. Joshua and his friend . . . going to school.", "A. is B. are", "C. was D. were"]);
+	});
+
+	it("membaca tabel data di dalam soal sebagai tabel", async () => {
+		const { lines } = await readDocxNaskah(await makeDocx(`${p("5. Perhatikan tabel berikut!")}<w:tbl>${row("No.", "Alat", "Perubahan Energi")}${row("(1)", "setrika listrik", "energi listrik menjadi energi panas")}${row("(2)", "lampu", "energi listrik menjadi energi bunyi")}</w:tbl>${p("Pasangan yang tepat ....")}`));
+		expect(lines.map((l) => l.kind)).toEqual(["text", "table", "text"]);
+		const table = lines[1]!;
+		expect(table.kind === "table" && table.rows).toEqual([
+			["No.", "Alat", "Perubahan Energi"],
+			["(1)", "setrika listrik", "energi listrik menjadi energi panas"],
+			["(2)", "lampu", "energi listrik menjadi energi bunyi"]
+		]);
 	});
 
 	it("mengubah tab menjadi spasi dan melewati isi cadangan kotak teks", async () => {
