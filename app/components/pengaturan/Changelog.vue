@@ -9,10 +9,21 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Pembaruan Otomatis",
+			date: "2026-12-02",
+			badge: "v1.9.0",
+			badgeColor: "success",
+			perubahan: [
+				"NILUJI memeriksa versi baru setiap kali dibuka saat ada internet, lalu menawarkan tombol Update sekarang beserta catatan rilisnya.",
+				"Tombol Cek pembaruan di halaman Tentang untuk memeriksa kapan saja.",
+				"File pembaruan ditandatangani dan diperiksa sebelum dipasang. Database, gambar soal, dan backup tetap aman."
+			]
+		},
+		{
 			title: "Tabel di Soal, Pilih Kelas Siswa & Banyak Paket Soal Gugus",
 			date: "2026-12-02",
 			badge: "v1.8.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Impor soal dari Word dan PDF mempertahankan tabel di dalam soal, dan halaman ujian menampilkannya sebagai tabel bergaris.",
 				"Editor soal punya menu Tabel untuk menyisipkan tabel serta menambah atau menghapus baris dan kolom.",

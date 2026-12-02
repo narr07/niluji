@@ -1,5 +1,17 @@
 # Catatan Perubahan
 
+## v1.9.0 (2026-12-02)
+
+Rilis ini menambah pembaruan otomatis, jadi versi berikutnya tidak perlu diunduh dan dipasang manual lagi.
+
+### Pembaruan otomatis
+
+- Setiap kali dibuka dan ada internet, NILUJI memeriksa versi baru. Bila ada, muncul jendela berisi catatan rilis dan tombol **Update sekarang** untuk mengunduh dan memasangnya.
+- Pembaruan bisa juga dicek kapan saja lewat tombol **Cek pembaruan** di halaman Tentang.
+- File pembaruan ditandatangani; NILUJI menolak memasang file yang tanda tangannya tidak cocok.
+- Database, gambar soal, dan backup tetap aman karena pembaruan hanya mengganti program. Di Windows, pemasangan meminta izin administrator.
+- Versi 1.8.0 dan sebelumnya belum punya fitur ini, jadi versi 1.9.0 perlu dipasang manual satu kali. Sesudah itu pembaruan berjalan dari dalam aplikasi.
+
 ## v1.8.0 (2026-12-02)
 
 Rilis ini membuat tabel di naskah soal tetap menjadi tabel saat diimpor, dan membuat impor siswa serta tarik soal gugus bisa dipilih lebih spesifik.
