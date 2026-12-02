@@ -42,6 +42,8 @@
 	const previewSchool = ref("");
 	const selected = ref(new Set<string>());
 	const statusFilter = ref<StatusFilter>("semua");
+	// Kelas/rombel yang ditarik, misalnya hanya "5 · Teja 2". Kosong berarti semua kelas.
+	const kelasFilter = ref<string[]>([]);
 
 	const columns: TableColumn<TarikPreviewRow>[] = [
 		{ id: "select", header: "Pilih" },
@@ -59,19 +61,30 @@
 	const canFetch = computed(() => connectionStatus.value === "online");
 	const toast = useToast();
 
+	const kelasOf = (row: TarikPreviewRow) => labelKelas(row.class, row.rombel);
+	const kelasItems = computed(() => {
+		const count = new Map<string, number>();
+		for (const row of rows.value) count.set(kelasOf(row), (count.get(kelasOf(row)) ?? 0) + 1);
+		return [...count.entries()]
+			.sort((a, b) => a[0].localeCompare(b[0], "id", { numeric: true }))
+			.map(([value, n]) => ({ value, label: `${value} (${n} siswa)` }));
+	});
+	// Siswa di luar kelas yang dipilih tidak tampil dan tidak ikut disimpan, walau tercentang.
+	const rowsInKelas = computed(() => (kelasFilter.value.length ? rows.value.filter((row) => kelasFilter.value.includes(kelasOf(row))) : rows.value));
+
 	const counts = computed(() => {
 		const result: Record<TarikStatus, number> = { baru: 0, berubah: 0, sama: 0, tidak_valid: 0 };
-		for (const row of rows.value) result[row.status]++;
+		for (const row of rowsInKelas.value) result[row.status]++;
 		return result;
 	});
 	const filterItems = computed(() => [
-		{ value: "semua" as const, label: `Semua (${rows.value.length})` },
+		{ value: "semua" as const, label: `Semua (${rowsInKelas.value.length})` },
 		...(Object.keys(STATUS_INFO) as TarikStatus[]).map((status) => ({ value: status, label: `${STATUS_INFO[status].label} (${counts.value[status]})` }))
 	]);
-	const visibleRows = computed(() => (statusFilter.value === "semua" ? rows.value : rows.value.filter((row) => row.status === statusFilter.value)));
+	const visibleRows = computed(() => (statusFilter.value === "semua" ? rowsInKelas.value : rowsInKelas.value.filter((row) => row.status === statusFilter.value)));
 	const selectableVisible = computed(() => visibleRows.value.filter((row) => row.status !== "tidak_valid"));
 	const allVisibleSelected = computed(() => selectableVisible.value.length > 0 && selectableVisible.value.every((row) => selected.value.has(row.nisn)));
-	const selectedRows = computed(() => rows.value.filter((row) => selected.value.has(row.nisn)));
+	const selectedRows = computed(() => rowsInKelas.value.filter((row) => selected.value.has(row.nisn)));
 	const selectedSummary = computed(() => ({
 		baru: selectedRows.value.filter((row) => row.status === "baru").length,
 		berubah: selectedRows.value.filter((row) => row.status === "berubah").length,
@@ -100,6 +113,7 @@
 			rows.value = [];
 			selected.value = new Set();
 			previewSchool.value = "";
+			kelasFilter.value = [];
 		}
 	});
 
@@ -157,6 +171,9 @@
 			rows.value = await invoke<TarikPreviewRow[]>("preview_tarik_siswa", { csvUrl: CSV_URL, school: target });
 			previewSchool.value = target;
 			statusFilter.value = "semua";
+			// Pilihan kelas tetap dipakai saat pratinjau dimuat ulang sesudah menyimpan.
+			const available = new Set(rows.value.map(kelasOf));
+			kelasFilter.value = kelasFilter.value.filter((k) => available.has(k));
 			// Hanya siswa baru dan yang berubah yang terpilih otomatis.
 			selected.value = new Set(rows.value.filter((row) => row.status === "baru" || row.status === "berubah").map((row) => row.nisn));
 		} catch (error) {
@@ -172,7 +189,7 @@
 	const simpan = async () => {
 		saving.value = true;
 		try {
-			const count = await invoke<number>("simpan_tarik_siswa", { csvUrl: CSV_URL, school: previewSchool.value, nisns: [...selected.value] });
+			const count = await invoke<number>("simpan_tarik_siswa", { csvUrl: CSV_URL, school: previewSchool.value, nisns: selectedRows.value.map((row) => row.nisn) });
 			confirmOpen.value = false;
 			toast.add({ title: "Data siswa disimpan", description: `${count} siswa dari ${previewSchool.value} tersimpan ke database lokal.`, icon: "lucide:check", color: "success" });
 			await ambilPratinjau();
@@ -282,6 +299,18 @@
 				:title="`Pratinjau ${rows.length} siswa dari ${previewSchool}. Belum ada yang disimpan.`"
 				description="Siswa baru dan yang datanya berubah sudah dipilih. Siswa yang sama dengan database tidak perlu disimpan ulang, dan baris tidak valid tidak bisa dipilih." />
 
+			<UFormField
+				label="Kelas yang ditarik"
+				help="Pilih satu atau beberapa kelas/rombel, misalnya hanya 5 · Teja 2. Kosongkan untuk semua kelas. Siswa di luar kelas yang dipilih tidak ikut disimpan.">
+				<USelectMenu
+					v-model="kelasFilter"
+					:items="kelasItems"
+					value-key="value"
+					multiple
+					placeholder="Semua kelas"
+					class="w-full md:w-96" />
+			</UFormField>
+
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="flex flex-wrap gap-1.5">
 					<UButton
@@ -305,10 +334,10 @@
 					</UButton>
 					<UButton
 						icon="lucide:database"
-						:disabled="!selected.size"
+						:disabled="!selectedRows.length"
 						:loading="saving"
 						@click="confirmOpen = true">
-						Simpan {{ selected.size }} Siswa
+						Simpan {{ selectedRows.length }} Siswa
 					</UButton>
 				</div>
 			</div>
@@ -349,7 +378,7 @@
 			</div>
 		</template>
 
-		<UModal v-model:open="confirmOpen" title="Simpan data siswa?" :description="`Dari ${previewSchool}`">
+		<UModal v-model:open="confirmOpen" title="Simpan data siswa?" :description="`Dari ${previewSchool}${kelasFilter.length ? `, kelas ${kelasFilter.join(', ')}` : ''}`">
 			<template #body>
 				<ul class="space-y-2 text-sm">
 					<li v-if="selectedSummary.baru" class="flex gap-2">
@@ -380,7 +409,7 @@
 						Batal
 					</UButton>
 					<UButton icon="lucide:database" :loading="saving" @click="simpan">
-						Simpan {{ selected.size }} Siswa
+						Simpan {{ selectedRows.length }} Siswa
 					</UButton>
 				</div>
 			</template>

@@ -7,9 +7,6 @@
 	import { fetchKatalog, fetchPaketRows, paketImageUrl, paketUntukGugus, SEMUA_GUGUS } from "~/composables/useBankSoalGugus";
 	import { checkBankSoalConnection } from "~/composables/useBankSoalOnline";
 
-	// Spasi tak-terputus: label "kosong" yang tetap punya tinggi baris, untuk menyejajarkan tombol.
-	const LABEL_KOSONG = String.fromCharCode(0xA0);
-
 	const emit = defineEmits<{
 		selected: [rows: BankSoalOnlineRow[]]
 	}>();
@@ -17,6 +14,16 @@
 	interface PilihanSekolah {
 		kecamatan: string | null
 		gugus: string | null
+	}
+
+	// Soal pratinjau dari beberapa paket sekaligus. `id` diberi awalan folder paket supaya unik.
+	type PreviewRow = BankSoalOnlineRow & { folder: string };
+
+	// Tujuan simpan per paket: mapel sekolah dan nama jenis ujian.
+	interface PaketSetting {
+		paket: PaketEntry
+		subjectId: number | undefined
+		jenis: string
 	}
 
 	const toast = useToast();
@@ -27,17 +34,17 @@
 
 	const selectedKecamatan = ref("");
 	const selectedGugus = ref("");
-	const selectedKelas = ref("");
-	const selectedMapel = ref("");
-	const selectedFolder = ref("");
-	const targetSubjectId = ref<number | undefined>();
-	const jenisSoal = ref("");
+	// Saringan daftar paket. Kosong berarti semua.
+	const filterKelas = ref<string[]>([]);
+	const filterMapel = ref<string[]>([]);
+	const chosenFolders = ref(new Set<string>());
 
-	const rows = ref<BankSoalOnlineRow[]>([]);
-	const loadedPaket = ref<PaketEntry | null>(null);
+	const rows = ref<PreviewRow[]>([]);
+	const settings = ref<PaketSetting[]>([]);
 	const loadingRows = ref(false);
 	const checkingConnection = ref(false);
 	const errorMessage = ref("");
+	const fetchWarnings = ref<string[]>([]);
 	const selectedRows = ref(new Set<string>());
 	const connectionStatus = ref<"checking" | "online" | "offline">("checking");
 	const connectionMessage = ref("Memeriksa koneksi internet...");
@@ -58,33 +65,50 @@
 	const gugusItems = computed(() => (kecamatan.value?.gugus ?? []).map((g) => ({ label: g.nama, value: g.id })));
 	const paketGugus = computed(() => (katalog.value && selectedGugus.value ? paketUntukGugus(katalog.value, selectedKecamatan.value, selectedGugus.value) : []));
 
+	const byKelas = (a: string, b: string) => a.localeCompare(b, "id", { numeric: true });
 	const kelasItems = computed(() =>
-		[...new Set(paketGugus.value.map((p) => p.kelas))].sort().map((k) => ({ label: `Kelas ${k}`, value: k }))
+		[...new Set(paketGugus.value.map((p) => p.kelas))].sort(byKelas).map((k) => ({ label: `Kelas ${k}`, value: k }))
 	);
-	const paketKelas = computed(() => paketGugus.value.filter((p) => p.kelas === selectedKelas.value));
+	const inKelas = (p: PaketEntry) => !filterKelas.value.length || filterKelas.value.includes(p.kelas);
+	// Pilihan mapel mengikuti kelas yang dipilih.
 	const mapelItems = computed(() => {
 		const seen = new Map<string, string>();
-		for (const p of paketKelas.value) seen.set(p.mapelKode, `${p.mapelKode} - ${p.mapelNama}`);
-		return [...seen.entries()].map(([value, label]) => ({ label, value }));
+		for (const p of paketGugus.value.filter(inKelas)) seen.set(p.mapelKode, `${p.mapelKode} - ${p.mapelNama}`);
+		return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], "id")).map(([value, label]) => ({ label, value }));
 	});
-	const paketMapel = computed(() => paketKelas.value.filter((p) => p.mapelKode === selectedMapel.value));
-	const jenisItems = computed(() =>
-		paketMapel.value.map((p) => ({
-			label: `${p.jenis}${p.gugus === SEMUA_GUGUS ? " (semua gugus)" : ""} · ${p.pg} PG, ${p.esai} esai`,
-			value: p.folder
-		}))
+	const paketTampil = computed(() =>
+		paketGugus.value
+			.filter((p) => inKelas(p) && (!filterMapel.value.length || filterMapel.value.includes(p.mapelKode)))
+			.sort((a, b) => byKelas(a.kelas, b.kelas) || a.mapelNama.localeCompare(b.mapelNama, "id") || a.jenis.localeCompare(b.jenis, "id"))
 	);
-	const selectedPaket = computed(() => paketMapel.value.find((p) => p.folder === selectedFolder.value));
+	// Paket yang tercentang tetapi tersembunyi oleh saringan tidak ikut ditarik.
+	const paketDipilih = computed(() => paketTampil.value.filter((p) => chosenFolders.value.has(p.folder)));
+	const semuaTampilDipilih = computed(() => paketTampil.value.length > 0 && paketDipilih.value.length === paketTampil.value.length);
+
+	const paketLabel = (p: PaketEntry) => `Kelas ${p.kelas} · ${p.mapelNama} · ${p.jenis}`;
+	const settingOf = (folder: string) => settings.value.find((s) => s.paket.folder === folder);
 
 	const subjectItems = computed(() => localSubjects.value.map((s) => ({ label: s.code ? `${s.code} - ${s.name}` : s.name, value: s.id })));
-	const kelasTidakTerdaftar = computed(() => Boolean(loadedPaket.value && !localClasses.value.includes(loadedPaket.value.kelas)));
+	const kelasTidakTerdaftar = computed(() =>
+		[...new Set(settings.value.map((s) => s.paket.kelas))].filter((k) => !localClasses.value.includes(k)).sort(byKelas)
+	);
 
-	const canFetch = computed(() => Boolean(selectedPaket.value && connectionStatus.value === "online"));
+	const canFetch = computed(() => paketDipilih.value.length > 0 && connectionStatus.value === "online");
 	const validCount = computed(() => rows.value.filter((row) => row.valid).length);
-	const selectedCount = computed(() => selectedRows.value.size);
+	const selectedCount = computed(() => [...selectedRows.value].filter((id) => !importedIds.value.has(id)).length);
+	const selectedPerPaket = (folder: string) => rows.value.filter((r) => r.folder === folder && selectedRows.value.has(r.id) && !importedIds.value.has(r.id)).length;
 
-	const columns: TableColumn<BankSoalOnlineRow>[] = [
+	const paketColumns: TableColumn<PaketEntry>[] = [
 		{ id: "select", header: "Pilih" },
+		{ id: "kelas", header: "Kelas" },
+		{ id: "mapel", header: "Mata Pelajaran" },
+		{ id: "jenis", header: "Jenis Ujian" },
+		{ id: "jumlah", header: "Jumlah Soal" }
+	];
+
+	const columns: TableColumn<PreviewRow>[] = [
+		{ id: "select", header: "Pilih" },
+		{ id: "paket", header: "Paket" },
 		{ accessorKey: "rowNumber", header: "No" },
 		{ id: "tipe", header: "Tipe" },
 		{ id: "soal", header: "Soal" },
@@ -94,8 +118,9 @@
 
 	const resetPreview = () => {
 		rows.value = [];
-		loadedPaket.value = null;
+		settings.value = [];
 		errorMessage.value = "";
+		fetchWarnings.value = [];
 		importError.value = "";
 	};
 
@@ -135,20 +160,23 @@
 		if (await refreshConnection()) await loadKatalog();
 	};
 
+	const resetPaket = () => {
+		filterKelas.value = [];
+		filterMapel.value = [];
+		chosenFolders.value = new Set();
+		resetPreview();
+	};
+
 	const selectKecamatan = (value: string) => {
 		selectedKecamatan.value = value;
 		selectedGugus.value = "";
-		selectedKelas.value = "";
-		resetPreview();
+		resetPaket();
 	};
 
 	// Gugus disimpan sebagai gugus sekolah ini, supaya otomatis terpilih lain kali.
 	const selectGugus = async (value: string) => {
 		selectedGugus.value = value;
-		selectedKelas.value = "";
-		selectedMapel.value = "";
-		selectedFolder.value = "";
-		resetPreview();
+		resetPaket();
 		try {
 			await invoke("bank_soal_simpan_pilihan", { pilihan: { kecamatan: selectedKecamatan.value, gugus: value } });
 		} catch {
@@ -156,17 +184,27 @@
 		}
 	};
 
-	const selectKelas = (value: string) => {
-		selectedKelas.value = value;
-		selectedMapel.value = "";
-		selectedFolder.value = "";
-		resetPreview();
+	// Mapel yang tidak ada lagi di kelas terpilih dibuang dari saringan.
+	watch(filterKelas, () => {
+		const available = new Set(mapelItems.value.map((m) => m.value));
+		filterMapel.value = filterMapel.value.filter((m) => available.has(m));
+	});
+
+	const togglePaket = (paket: PaketEntry, value: boolean | "indeterminate") => {
+		const next = new Set(chosenFolders.value);
+		if (value === true) next.add(paket.folder);
+		else next.delete(paket.folder);
+		chosenFolders.value = next;
 	};
 
-	const selectMapel = (value: string) => {
-		selectedMapel.value = value;
-		selectedFolder.value = paketMapel.value.length === 1 ? paketMapel.value[0]!.folder : "";
-		resetPreview();
+	const togglePaketTampil = () => {
+		const next = new Set(chosenFolders.value);
+		const select = !semuaTampilDipilih.value;
+		for (const p of paketTampil.value) {
+			if (select) next.add(p.folder);
+			else next.delete(p.folder);
+		}
+		chosenFolders.value = next;
 	};
 
 	// Mapel sekolah dicocokkan dari kode, lalu nama. Bila tidak ada yang cocok, sekolah memilih sendiri.
@@ -179,8 +217,8 @@
 	};
 
 	const fetchRows = async () => {
-		const paket = selectedPaket.value;
-		if (!canFetch.value || !paket) return;
+		const pilihan = paketDipilih.value;
+		if (!canFetch.value || !pilihan.length) return;
 		loadingRows.value = true;
 		resetPreview();
 		selectedRows.value = new Set();
@@ -188,11 +226,21 @@
 		try {
 			const isConnected = await refreshConnection();
 			if (!isConnected) return;
-			rows.value = await fetchPaketRows(paket);
-			loadedPaket.value = paket;
-			jenisSoal.value = paket.jenis;
-			targetSubjectId.value = matchLocalSubject(paket);
-			selectedRows.value = new Set(rows.value.filter((row) => row.valid).map((row) => row.id));
+			const loaded: PreviewRow[] = [];
+			const loadedSettings: PaketSetting[] = [];
+			// Satu paket yang gagal diunduh tidak menghentikan paket lainnya.
+			for (const paket of pilihan) {
+				try {
+					const paketRows = await fetchPaketRows(paket);
+					loaded.push(...paketRows.map((row) => ({ ...row, id: `${paket.folder}#${row.id}`, folder: paket.folder })));
+					loadedSettings.push({ paket, subjectId: matchLocalSubject(paket), jenis: paket.jenis });
+				} catch (error) {
+					fetchWarnings.value.push(`${paketLabel(paket)}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
+			rows.value = loaded;
+			settings.value = loadedSettings;
+			selectedRows.value = new Set(loaded.filter((row) => row.valid).map((row) => row.id));
 		} catch (error) {
 			errorMessage.value = error instanceof Error ? error.message : String(error);
 		} finally {
@@ -200,9 +248,9 @@
 		}
 	};
 
-	const isSelected = (row: BankSoalOnlineRow) => selectedRows.value.has(row.id);
+	const isSelected = (row: PreviewRow) => selectedRows.value.has(row.id);
 
-	const toggleRow = (row: BankSoalOnlineRow, value: boolean | "indeterminate") => {
+	const toggleRow = (row: PreviewRow, value: boolean | "indeterminate") => {
 		if (!row.valid || value === "indeterminate") return;
 		const next = new Set(selectedRows.value);
 		if (value) next.add(row.id);
@@ -212,52 +260,57 @@
 
 	const importSelected = async () => {
 		importError.value = "";
-		const paket = loadedPaket.value;
-		if (!paket) return;
-		if (!jenisSoal.value.trim()) {
-			importError.value = "Isi nama jenis ujian dulu sebelum impor (misalnya \"STS Ganjil\").";
-			return;
-		}
-		if (!targetSubjectId.value) {
-			importError.value = "Pilih mata pelajaran sekolah tempat soal ini disimpan.";
-			return;
-		}
-
 		const selected = rows.value.filter((row) => selectedRows.value.has(row.id) && !importedIds.value.has(row.id));
 		if (!selected.length) return;
 
-		importing.value = true;
-		try {
-			await invoke("create_question_type", {
-				name: jenisSoal.value.trim(),
-				description: null,
-				class: (scope.value === "narrow" || scope.value === "class") ? paket.kelas : null,
-				subjectId: (scope.value === "narrow" || scope.value === "subject") ? targetSubjectId.value : null
-			});
-		} catch {
-			// Jenis ujian sudah ada.
+		const used = settings.value.filter((s) => selected.some((row) => row.folder === s.paket.folder));
+		const tanpaJenis = used.filter((s) => !s.jenis.trim());
+		if (tanpaJenis.length) {
+			importError.value = `Isi nama jenis ujian dulu untuk: ${tanpaJenis.map((s) => paketLabel(s.paket)).join("; ")}.`;
+			return;
+		}
+		const tanpaMapel = used.filter((s) => !s.subjectId);
+		if (tanpaMapel.length) {
+			importError.value = `Pilih mata pelajaran sekolah untuk: ${tanpaMapel.map((s) => paketLabel(s.paket)).join("; ")}.`;
+			return;
 		}
 
+		importing.value = true;
 		const imageCache = new Map<string, string>();
 		const newlyImported: string[] = [];
 		const failed: string[] = [];
 
-		const downloadImage = async (fileName: string): Promise<string> => {
-			const cached = imageCache.get(fileName);
+		const downloadImage = async (folder: string, fileName: string): Promise<string> => {
+			const key = `${folder}/${fileName}`;
+			const cached = imageCache.get(key);
 			if (cached) return cached;
-			const response = await tauriFetch(paketImageUrl(paket.folder, fileName));
+			const response = await tauriFetch(paketImageUrl(folder, fileName));
 			if (!response.ok) throw new Error(`Gagal mengunduh gambar ${fileName}`);
 			const saved = await invoke<{ path: string }>("save_question_image_bytes", {
 				fileName,
 				bytes: Array.from(new Uint8Array(await response.arrayBuffer()))
 			});
-			imageCache.set(fileName, saved.path);
+			imageCache.set(key, saved.path);
 			return saved.path;
 		};
-		const optionalImage = (fileName?: string) => (fileName ? downloadImage(fileName) : Promise.resolve(undefined));
 
 		try {
+			for (const setting of used) {
+				try {
+					await invoke("create_question_type", {
+						name: setting.jenis.trim(),
+						description: null,
+						class: (scope.value === "narrow" || scope.value === "class") ? setting.paket.kelas : null,
+						subjectId: (scope.value === "narrow" || scope.value === "subject") ? setting.subjectId : null
+					});
+				} catch {
+					// Jenis ujian sudah ada.
+				}
+			}
+
 			for (const row of selected) {
+				const setting = settingOf(row.folder)!;
+				const optionalImage = (fileName?: string) => (fileName ? downloadImage(row.folder, fileName) : Promise.resolve(undefined));
 				try {
 					const [image, optionAImage, optionBImage, optionCImage, optionDImage, optionEImage] = await Promise.all([
 						optionalImage(row.nama_file_gambar || undefined),
@@ -269,9 +322,9 @@
 					]);
 					await invoke("create_question", {
 						input: {
-							subjectId: targetSubjectId.value,
-							class: paket.kelas,
-							jenis: jenisSoal.value.trim(),
+							subjectId: setting.subjectId,
+							class: setting.paket.kelas,
+							jenis: setting.jenis.trim(),
 							questionText: row.soal,
 							questionType: row.tipe === "pg" ? "multiple_choice" : "essay",
 							image,
@@ -291,7 +344,7 @@
 					});
 					newlyImported.push(row.id);
 				} catch (error) {
-					failed.push(`Soal ${row.rowNumber}: ${error instanceof Error ? error.message : String(error)}`);
+					failed.push(`${paketLabel(setting.paket)}, soal ${row.rowNumber}: ${error instanceof Error ? error.message : String(error)}`);
 				}
 			}
 		} finally {
@@ -301,9 +354,10 @@
 		if (newlyImported.length) {
 			importedIds.value = new Set([...importedIds.value, ...newlyImported]);
 			emit("selected", rows.value.filter((row) => newlyImported.includes(row.id)));
+			const paketCount = new Set(rows.value.filter((row) => newlyImported.includes(row.id)).map((row) => row.folder)).size;
 			toast.add({
 				title: "Impor selesai",
-				description: `${newlyImported.length} soal berhasil ditambahkan ke Bank Soal${failed.length ? `, ${failed.length} gagal` : ""}.`,
+				description: `${newlyImported.length} soal dari ${paketCount} paket berhasil ditambahkan ke Bank Soal${failed.length ? `, ${failed.length} gagal` : ""}.`,
 				icon: "lucide:check",
 				color: failed.length ? "warning" : "success"
 			});
@@ -383,50 +437,81 @@
 				</UFormField>
 			</div>
 
-			<div v-if="selectedGugus" class="grid gap-4 items-start md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)_auto]">
-				<UFormField label="Kelas" class="min-w-0">
-					<USelectMenu
-						:model-value="selectedKelas"
-						:items="kelasItems"
-						value-key="value"
-						placeholder="Pilih kelas"
-						class="w-full"
-						@update:model-value="selectKelas" />
-				</UFormField>
+			<template v-if="selectedGugus && paketGugus.length">
+				<div class="grid gap-4 items-start md:grid-cols-2">
+					<UFormField label="Saring kelas" help="Boleh lebih dari satu. Kosongkan untuk semua kelas." class="min-w-0">
+						<USelectMenu
+							v-model="filterKelas"
+							:items="kelasItems"
+							value-key="value"
+							multiple
+							placeholder="Semua kelas"
+							class="w-full" />
+					</UFormField>
+					<UFormField label="Saring mata pelajaran" help="Boleh lebih dari satu. Kosongkan untuk semua mata pelajaran." class="min-w-0">
+						<USelectMenu
+							v-model="filterMapel"
+							:items="mapelItems"
+							value-key="value"
+							multiple
+							placeholder="Semua mata pelajaran"
+							class="w-full" />
+					</UFormField>
+				</div>
 
-				<UFormField label="Mata Pelajaran" class="min-w-0">
-					<USelectMenu
-						:model-value="selectedMapel"
-						:items="mapelItems"
-						value-key="value"
-						:disabled="!selectedKelas"
-						placeholder="Pilih mata pelajaran"
-						class="w-full"
-						@update:model-value="selectMapel" />
-				</UFormField>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-sm text-muted">
+						{{ paketTampil.length }} paket tampil, {{ paketDipilih.length }} dipilih.
+					</p>
+					<div class="flex flex-wrap items-center gap-2">
+						<UButton
+							size="sm"
+							variant="ghost"
+							color="neutral"
+							:disabled="!paketTampil.length"
+							@click="togglePaketTampil">
+							{{ semuaTampilDipilih ? "Batal pilih yang tampil" : "Pilih semua yang tampil" }}
+						</UButton>
+						<UButton
+							icon="lucide:cloud-download"
+							:loading="loadingRows"
+							:disabled="!canFetch"
+							@click="fetchRows">
+							Ambil &amp; Preview ({{ paketDipilih.length }} paket)
+						</UButton>
+					</div>
+				</div>
 
-				<UFormField label="Jenis Ujian" class="min-w-0">
-					<USelectMenu
-						v-model="selectedFolder"
-						:items="jenisItems"
-						value-key="value"
-						:disabled="!selectedMapel"
-						placeholder="Pilih jenis ujian"
-						class="w-full"
-						@update:model-value="resetPreview" />
-				</UFormField>
-
-				<UFormField :label="LABEL_KOSONG" class="min-w-0">
-					<UButton
-						icon="lucide:cloud-download"
-						:loading="loadingRows"
-						:disabled="!canFetch"
-						class="w-full justify-center"
-						@click="fetchRows">
-						Ambil &amp; Preview
-					</UButton>
-				</UFormField>
-			</div>
+				<div class="overflow-x-auto rounded-lg border border-default max-h-[22rem] overflow-y-auto">
+					<UTable :data="paketTampil" :columns="paketColumns">
+						<template #select-cell="{ row }">
+							<UCheckbox
+								:model-value="chosenFolders.has(row.original.folder)"
+								:aria-label="`Pilih ${paketLabel(row.original)}`"
+								@update:model-value="(value) => togglePaket(row.original, value)" />
+						</template>
+						<template #kelas-cell="{ row }">
+							Kelas {{ row.original.kelas }}
+						</template>
+						<template #mapel-cell="{ row }">
+							<span class="font-mono text-xs text-muted mr-1">{{ row.original.mapelKode }}</span>{{ row.original.mapelNama }}
+						</template>
+						<template #jenis-cell="{ row }">
+							{{ row.original.jenis }}
+							<UBadge
+								v-if="row.original.gugus === SEMUA_GUGUS"
+								color="neutral"
+								variant="subtle"
+								class="ml-1">
+								Semua gugus
+							</UBadge>
+						</template>
+						<template #jumlah-cell="{ row }">
+							{{ row.original.pg }} PG, {{ row.original.esai }} esai
+						</template>
+					</UTable>
+				</div>
+			</template>
 
 			<p v-if="selectedGugus && !paketGugus.length" class="text-sm text-muted">
 				Belum ada soal yang dipublikasikan untuk gugus ini.
@@ -440,32 +525,57 @@
 			title="Gagal mengambil bank soal"
 			:description="errorMessage" />
 
-		<div v-if="rows.length && loadedPaket" class="space-y-4">
-			<div class="grid gap-4 items-start md:grid-cols-2">
-				<UFormField label="Simpan ke mata pelajaran" :help="`Di bank soal: ${loadedPaket.mapelKode} - ${loadedPaket.mapelNama}`" required>
-					<USelectMenu
-						v-model="targetSubjectId"
-						:items="subjectItems"
-						value-key="value"
-						placeholder="Pilih mata pelajaran sekolah"
-						class="w-full" />
-				</UFormField>
-				<UFormField label="Simpan sebagai jenis ujian" required>
-					<UInput v-model="jenisSoal" class="w-full" />
-				</UFormField>
+		<UAlert
+			v-if="fetchWarnings.length"
+			color="warning"
+			variant="subtle"
+			icon="lucide:triangle-alert"
+			title="Sebagian paket gagal diambil"
+			:description="fetchWarnings.join('\n')"
+			:ui="{ description: 'whitespace-pre-line' }" />
+
+		<div v-if="rows.length && settings.length" class="space-y-4">
+			<div class="space-y-3">
+				<p class="text-sm font-medium">
+					Tujuan simpan per paket
+				</p>
+				<div
+					v-for="setting in settings"
+					:key="setting.paket.folder"
+					class="grid gap-3 items-start rounded-lg border border-default p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+					<div class="min-w-0 text-sm">
+						<p class="font-medium">
+							{{ paketLabel(setting.paket) }}
+						</p>
+						<p class="text-xs text-muted mt-0.5">
+							{{ selectedPerPaket(setting.paket.folder) }} soal dipilih · di bank soal: {{ setting.paket.mapelKode }} - {{ setting.paket.mapelNama }}
+						</p>
+					</div>
+					<UFormField label="Simpan ke mata pelajaran" required class="min-w-0">
+						<USelectMenu
+							v-model="setting.subjectId"
+							:items="subjectItems"
+							value-key="value"
+							placeholder="Pilih mata pelajaran sekolah"
+							class="w-full" />
+					</UFormField>
+					<UFormField label="Simpan sebagai jenis ujian" required class="min-w-0">
+						<UInput v-model="setting.jenis" class="w-full" />
+					</UFormField>
+				</div>
 			</div>
 
 			<UAlert
-				v-if="kelasTidakTerdaftar"
+				v-if="kelasTidakTerdaftar.length"
 				color="warning"
 				variant="subtle"
 				icon="lucide:triangle-alert"
-				:title="`Kelas ${loadedPaket.kelas} belum ada di Data Kelas sekolah ini`"
+				:title="`Kelas ${kelasTidakTerdaftar.join(', ')} belum ada di Data Kelas sekolah ini`"
 				description="Soal tetap bisa diimpor, tetapi tambahkan kelasnya di Pengaturan › Data Kelas supaya muncul di Bank Soal." />
 
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div class="text-sm text-muted">
-					{{ rows.length }} soal, {{ validCount }} valid, {{ rows.length - validCount }} perlu dicek
+					{{ rows.length }} soal dari {{ settings.length }} paket, {{ validCount }} valid, {{ rows.length - validCount }} perlu dicek
 				</div>
 				<UButton
 					icon="lucide:database"
@@ -485,7 +595,8 @@
 				color="error"
 				variant="subtle"
 				title="Sebagian/semua impor gagal"
-				:description="importError" />
+				:description="importError"
+				:ui="{ description: 'whitespace-pre-line' }" />
 
 			<div class="overflow-x-auto rounded-lg border border-default">
 				<UTable :data="rows" :columns="columns">
@@ -495,13 +606,16 @@
 							:disabled="!row.original.valid || importedIds.has(row.original.id)"
 							@update:model-value="(value) => toggleRow(row.original, value)" />
 					</template>
+					<template #paket-cell="{ row }">
+						<span class="text-xs whitespace-normal">{{ settingOf(row.original.folder) ? paketLabel(settingOf(row.original.folder)!.paket) : "" }}</span>
+					</template>
 					<template #tipe-cell="{ row }">
 						<UBadge :color="row.original.tipe === 'pg' ? 'info' : 'neutral'" variant="subtle">
 							{{ row.original.tipe === 'pg' ? 'PG' : 'Esai' }}
 						</UBadge>
 					</template>
 					<template #soal-cell="{ row }">
-						<div class="line-clamp-3 max-w-xl whitespace-normal">{{ row.original.soal || "(kosong)" }}</div>
+						<div class="line-clamp-3 max-w-xl whitespace-normal">{{ stripSoalMarkdown(row.original.soal) || "(kosong)" }}</div>
 					</template>
 					<template #status-cell="{ row }">
 						<UBadge :color="row.original.valid ? 'success' : 'error'" variant="subtle">
@@ -526,7 +640,7 @@
 
 		<div v-else-if="!loadingRows && katalog" class="rounded-lg border border-dashed border-default p-10 text-center text-muted">
 			<UIcon name="lucide:cloud-download" class="size-8 mb-2" />
-			<p>Pilih gugus, kelas, mata pelajaran, dan jenis ujian, lalu klik Ambil &amp; Preview.</p>
+			<p>Pilih gugus, centang satu atau beberapa paket soal (saring per kelas dan mata pelajaran bila perlu), lalu klik Ambil &amp; Preview.</p>
 		</div>
 	</div>
 </template>

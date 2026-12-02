@@ -52,9 +52,23 @@
 		{ label: "Tanpa kelas", value: TANPA_KELAS }
 	]);
 
+	// Kelas/rombel yang diimpor, misalnya hanya "5 · Teja 2". Kosong berarti semua kelas di file.
+	const kelasFilter = ref<string[]>([]);
+	const kelasOf = (row: ImportRow) => labelKelas(row.class, row.rombel);
+	const kelasItems = computed(() => {
+		const count = new Map<string, number>();
+		for (const row of rows.value) count.set(kelasOf(row), (count.get(kelasOf(row)) ?? 0) + 1);
+		return [...count.entries()]
+			.sort((a, b) => a[0].localeCompare(b[0], "id", { numeric: true }))
+			.map(([value, n]) => ({ value, label: `${value} (${n} siswa)` }));
+	});
+	// Baris di luar kelas yang dipilih tidak tampil dan tidak ikut diimpor, walau tercentang.
+	const visibleRows = computed(() => (kelasFilter.value.length ? rows.value.filter((row) => kelasFilter.value.includes(kelasOf(row))) : rows.value));
+
 	const isValid = (row: ImportRow) => Boolean(row.nisn.trim() && row.name.trim() && !row.classNote);
-	const validCount = computed(() => rows.value.filter(isValid).length);
-	const selectedCount = computed(() => selectedIds.value.size);
+	const validCount = computed(() => visibleRows.value.filter(isValid).length);
+	const rowsToImport = computed(() => visibleRows.value.filter((r) => selectedIds.value.has(r.id) && isValid(r)));
+	const selectedCount = computed(() => rowsToImport.value.length);
 
 	const columns: TableColumn<ImportRow>[] = [
 		{ id: "select", header: "Pilih" },
@@ -73,6 +87,7 @@
 			fileName.value = "";
 			rows.value = [];
 			selectedIds.value = new Set();
+			kelasFilter.value = [];
 			errorMessage.value = "";
 			void invoke<string[]>("list_classes").then((list) => (registeredClasses.value = list));
 		}
@@ -86,6 +101,7 @@
 		parsing.value = true;
 		rows.value = [];
 		selectedIds.value = new Set();
+		kelasFilter.value = [];
 		try {
 			const parsed = await invoke<ParsedRow[]>("parse_students_file", { path });
 			rows.value = parsed.map((r, i) => ({
@@ -158,6 +174,8 @@
 	};
 
 	const addManualRow = () => {
+		// Baris baru belum punya kelas, jadi saringan kelas dilepas supaya barisnya terlihat.
+		kelasFilter.value = [];
 		const row: ImportRow = { id: rows.value.length ? Math.max(...rows.value.map((r) => r.id)) + 1 : 1, nisn: "", name: "", class: "", rombel: "", classNote: "" };
 		rows.value = [...rows.value, row];
 		openEditRow(row);
@@ -165,7 +183,7 @@
 
 	const doImport = async () => {
 		errorMessage.value = "";
-		const selected = rows.value.filter((r) => selectedIds.value.has(r.id) && isValid(r));
+		const selected = rowsToImport.value;
 		if (!selected.length) return;
 
 		importing.value = true;
@@ -222,9 +240,21 @@
 					:description="errorMessage" />
 
 				<div v-if="rows.length" class="space-y-3">
+					<UFormField
+						label="Kelas yang diimpor"
+						help="Pilih satu atau beberapa kelas/rombel, misalnya hanya 5 · Teja 2. Kosongkan untuk semua kelas di file.">
+						<USelectMenu
+							v-model="kelasFilter"
+							:items="kelasItems"
+							value-key="value"
+							multiple
+							placeholder="Semua kelas"
+							class="w-full sm:w-80" />
+					</UFormField>
+
 					<div class="flex flex-wrap items-center justify-between gap-3">
 						<div class="text-sm text-muted">
-							{{ rows.length }} baris, {{ validCount }} valid, {{ rows.length - validCount }} perlu dicek manual
+							{{ visibleRows.length }} baris, {{ validCount }} valid, {{ visibleRows.length - validCount }} perlu dicek manual
 						</div>
 						<div class="flex gap-2">
 							<UButton icon="lucide:plus" variant="soft" @click="addManualRow">
@@ -241,7 +271,7 @@
 					</div>
 
 					<div class="overflow-x-auto rounded-lg border border-default max-h-[24rem] overflow-y-auto">
-						<UTable :data="rows" :columns="columns">
+						<UTable :data="visibleRows" :columns="columns">
 							<template #select-cell="{ row }">
 								<UCheckbox
 									:model-value="isSelected(row.original)"
