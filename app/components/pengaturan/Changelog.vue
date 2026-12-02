@@ -9,10 +9,22 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Tabel di Soal, Pilih Kelas Siswa & Banyak Paket Soal Gugus",
+			date: "2026-12-02",
+			badge: "v1.8.0",
+			badgeColor: "success",
+			perubahan: [
+				"Impor soal dari Word dan PDF mempertahankan tabel di dalam soal, dan halaman ujian menampilkannya sebagai tabel bergaris.",
+				"Editor soal punya menu Tabel untuk menyisipkan tabel serta menambah atau menghapus baris dan kolom.",
+				"Tarik Data Siswa dan Impor Siswa dari file bisa memilih kelas/rombel tertentu saja, misalnya hanya 5 · Teja 2.",
+				"Tarik Soal Online menampilkan semua paket gugus yang bisa disaring per kelas dan mata pelajaran, lalu beberapa paket ditarik sekaligus."
+			]
+		},
+		{
 			title: "Pantau Siswa Keluar Halaman, Pangkat & Simbol Matematika",
 			date: "2026-12-01",
 			badge: "v1.7.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Pengawas melihat siswa yang keluar dari halaman ujian (pindah tab atau aplikasi, layar dikunci) dan perangkat yang terputus, beserta riwayatnya. Siswa tidak dikunci.",
 				"Impor soal dari Word dan PDF membaca pangkat dan indeks bawah, jadi 2² x 3² tidak lagi terbaca 22 x 32.",

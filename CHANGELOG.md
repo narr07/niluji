@@ -1,5 +1,25 @@
 # Catatan Perubahan
 
+## v1.8.0 (2026-12-02)
+
+Rilis ini membuat tabel di naskah soal tetap menjadi tabel saat diimpor, dan membuat impor siswa serta tarik soal gugus bisa dipilih lebih spesifik.
+
+### Tabel di soal
+
+- Impor soal dari Word dan PDF kini mempertahankan tabel di dalam soal, misalnya tabel **No. | Alat | Perubahan Energi**. Sebelumnya isi tabel tergabung menjadi baris-baris teks yang sulit dibaca siswa.
+- Di PDF, isi sel yang terpotong ke baris berikutnya dan judul kolom yang terdiri dari dua baris ikut terbaca. Opsi jawaban, tabel kunci jawaban, dan soal yang disusun dalam tabel tetap dibaca seperti sebelumnya.
+- Halaman ujian siswa, pratinjau soal, dan halaman hasil menampilkan tabel lengkap dengan garisnya.
+- Editor soal punya menu **Tabel** untuk menyisipkan tabel serta menambah atau menghapus baris dan kolom.
+
+### Pilih kelas saat mengimpor siswa
+
+- **Tarik Data Siswa** dan **Impor Siswa** dari file Excel/CSV punya pilihan **Kelas**, sehingga bisa mengambil satu atau beberapa kelas/rombel saja, misalnya hanya 5 · Teja 2. Siswa di luar kelas yang dipilih tidak ikut disimpan.
+
+### Tarik banyak paket soal gugus sekaligus
+
+- Setelah memilih gugus, **Tarik Soal Online** menampilkan daftar semua paket soal gugus itu. Daftarnya bisa disaring per kelas dan mata pelajaran (boleh lebih dari satu), lalu beberapa paket dicentang dan ditarik sekaligus.
+- Mata pelajaran sekolah dan nama jenis ujian diatur per paket sebelum soal disimpan ke Bank Soal.
+
 ## v1.7.0 (2026-12-01)
 
 Rilis ini menambah pemantauan siswa yang keluar dari halaman ujian, membaca pangkat dengan benar saat impor soal, dan memindahkan instalasi Windows ke Program Files.
