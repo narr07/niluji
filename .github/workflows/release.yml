@@ -98,4 +98,7 @@ jobs:
             https://niluji.permadi.dev/
           releaseDraft: false
           prerelease: false
+          # Updater 2.9.0 hanya membaca kunci "windows-x86_64" di latest.json. Sekolah memasang
+          # NILUJI dari setup.exe (NSIS), jadi pembaruannya juga harus memakai setup.exe, bukan .msi.
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }}
