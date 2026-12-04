@@ -9,10 +9,25 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Pantau Langsung, Reset Ujian Siswa & Hitungan Benar/Salah",
+			date: "2026-12-04",
+			badge: "v1.11.0",
+			badgeColor: "success",
+			perubahan: [
+				"Pantau Langsung: daftar siswa yang sedang ujian dengan status, nomor soal yang sedang dibuka, jumlah terjawab, dan sisa waktu, diperbarui setiap 3 detik.",
+				"Guru bisa melihat soal persis seperti di layar siswa (nomor dan pilihan yang sudah diacak), lalu mencari kata di soal atau pilihan untuk menemukan nomornya.",
+				"Reset ujian satu siswa agar bisa mengerjakan ulang dari awal.",
+				"Ekspor rekap dan per siswa kini memuat jumlah PG benar, salah, dan kosong, serta skor per soal.",
+				"Halaman ujian siswa lebih ringkas: ukuran huruf dan mode tampilan pindah ke tombol pengaturan.",
+				"Kelola Ujian menampilkan kolom Tanggal dan urut menurut jadwal.",
+				"Menu Backup & Reset: cadangkan, pulihkan, atau kosongkan semua data dengan backup otomatis lebih dulu."
+			]
+		},
+		{
 			title: "Paket Sekolah, Rentang Nilai Esai & File Hasil yang Rapi",
 			date: "2026-12-04",
 			badge: "v1.10.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Tarik Paket Sekolah: siswa, soal per mata pelajaran, dan jadwal ujian satu kelas ditarik sekali jalan dengan NPSN sekolah.",
 				"Rentang nilai esai per ujian (bawaan 0–3, langsung terisi 2), tombol Simpan per soal, dan Simpan semua nilai.",

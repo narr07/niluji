@@ -1,5 +1,31 @@
 # Catatan Perubahan
 
+## v1.11.0 (2026-12-04)
+
+Rilis ini membantu guru mengawasi ujian tanpa berkeliling melihat layar siswa satu per satu, dan membuat file hasil bisa dihitung ulang dengan tangan.
+
+### Pantau Langsung
+
+- Menu baru **Pantau Langsung** (juga tombol di Dashboard pada setiap ujian). Pilih ujian, lalu lihat daftar siswa dengan status (mengerjakan, keluar halaman, terputus, selesai), nomor soal yang sedang dibuka, jumlah terjawab dan ragu-ragu, serta sisa waktu. Data diperbarui setiap 3 detik.
+- Klik seorang siswa untuk melihat soal persis seperti di layarnya: urutan soal dan pilihan yang sudah diacak, jawaban yang dipilih, dan soal yang sedang dibuka. Kunci jawaban disembunyikan kecuali guru menyalakannya.
+- Kotak pencarian menemukan kata di soal atau pilihan jawaban dan menunjukkan nomornya di layar siswa itu, misalnya saat siswa bertanya tentang "nomor 8 pilihan C".
+- Aksi per siswa: tambah 10 menit, buka kunci perangkat, paksa kumpulkan, dan **Reset** agar siswa bisa mengerjakan ulang dari awal.
+- Siswa yang belum masuk ujian ditampilkan terpisah.
+
+### File hasil ujian
+
+- Rekap per kelas punya kolom Jumlah PG, PG Benar, PG Salah, dan PG Kosong.
+- File per siswa punya kolom Skor per soal dan baris jumlah di bawah tabel (benar, salah, kosong, serta jumlah esai yang sudah dinilai), jadi guru bisa menghitung ulang dengan tangan.
+
+### Halaman ujian siswa
+
+- Tampilan lebih ringkas supaya siswa fokus ke soal. Ukuran huruf dan mode tampilan (satu per satu atau semua) pindah ke tombol pengaturan.
+
+### Lainnya
+
+- **Kelola Ujian** menampilkan kolom Tanggal dan jam pelaksanaan, dan daftarnya urut menurut jadwal.
+- Menu **Pengaturan › Backup & Reset** untuk mencadangkan, memulihkan, atau mengosongkan semua data. Reset butuh dua konfirmasi dan selalu membuat backup lengkap lebih dulu.
+
 ## v1.10.0 (2026-12-04)
 
 Rilis ini membuat persiapan SAS lebih cepat. Guru cukup menarik satu paket sekolah untuk mendapatkan siswa, soal, dan jadwal ujian. Rilis ini juga merapikan penilaian esai dan file hasil ujian.
