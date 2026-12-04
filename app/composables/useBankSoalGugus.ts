@@ -1,4 +1,5 @@
 import type { BankSoalOnlineRow } from "./useBankSoalOnline";
+import type { PaketSekolahEntry } from "./usePaketSekolah";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { parseSoalMarkdown } from "./useBankSoalOnline";
 
@@ -37,6 +38,8 @@ export interface Katalog {
 	diperbarui: number
 	kecamatan: KecamatanInfo[]
 	paket: PaketEntry[]
+	// Paket lengkap per sekolah dan kelas (siswa, soal, jadwal). Tidak ada di katalog lama.
+	paketSekolah?: PaketSekolahEntry[]
 }
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");

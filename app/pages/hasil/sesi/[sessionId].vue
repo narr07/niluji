@@ -18,14 +18,18 @@
 
 	interface SessionDetail {
 		studentName: string
+		studentNisn?: string
 		examTitle: string
 		class: string | null
 		subject: string
+		jenis?: string | null
 		score: number | null
 		essayScore?: number | null
 		finalScore?: number | null
 		essayPending?: number
 		pgWeight?: number
+		essayMin?: number
+		essayDefault?: number | null
 		pgSubmittedAt: number | null
 		submittedAt: number | null
 		items: AnswerDetail[]
@@ -54,11 +58,6 @@
 		if (value !== null && value !== undefined) return value.toFixed(0);
 		return detail.value?.submittedAt && detail.value.essayPending ? "Menunggu" : "-";
 	});
-
-	const essayStatus = (item: AnswerDetail) => {
-		if (item.essayScore !== null) return "Sudah dinilai";
-		return item.studentAnswer?.trim() ? "Belum dinilai" : "Tidak dijawab";
-	};
 
 	// Server mencatat keluar dan kembali selalu bergantian, jadi "kembali" untuk sebuah "keluar"
 	// adalah kejadian tepat sesudahnya. Pengawas langsung melihat lamanya.
@@ -91,26 +90,46 @@
 		}
 	};
 
+	// Kolom nilai langsung terisi: nilai yang tersimpan, nilai awal ujian untuk jawaban yang
+	// belum dinilai, atau nilai minimal untuk soal yang tidak dijawab. Tetap harus disimpan guru.
+	const nilaiAwal = (item: AnswerDetail) => {
+		if (item.essayScore !== null) return item.essayScore;
+		const range = detail.value?.essayDefault;
+		if (range === null || range === undefined) return undefined;
+		return item.studentAnswer?.trim() ? range : (detail.value?.essayMin ?? 0);
+	};
+
 	const drafts = reactive<Record<number, number | undefined>>({});
 	watch(essayItems, (items) => {
 		for (const item of items) {
-			if (!(item.questionId in drafts)) drafts[item.questionId] = item.essayScore ?? undefined;
+			if (!(item.questionId in drafts)) drafts[item.questionId] = nilaiAwal(item);
 		}
 	}, { immediate: true });
 
+	const essayMin = computed(() => detail.value?.essayMin ?? 0);
+	const draftValid = (item: AnswerDetail) => {
+		const value = drafts[item.questionId];
+		return value !== undefined && !Number.isNaN(value);
+	};
+	const belumDisimpan = (item: AnswerDetail) => draftValid(item) && drafts[item.questionId] !== item.essayScore;
+	const perluDisimpan = computed(() => essayItems.value.filter(belumDisimpan));
+
 	const savingId = ref<number | null>(null);
+	const savingAll = ref(false);
 	const gradeError = ref("");
+
+	const kirimNilai = (item: AnswerDetail) =>
+		invoke("grade_essay_answer", { sessionId: sessionId.value, questionId: item.questionId, score: drafts[item.questionId] });
 
 	const saveGrade = async (item: AnswerDetail) => {
 		gradeError.value = "";
-		const value = drafts[item.questionId];
-		if (value === undefined || Number.isNaN(value)) {
+		if (!draftValid(item)) {
 			gradeError.value = "Nilai wajib diisi.";
 			return;
 		}
 		savingId.value = item.questionId;
 		try {
-			await invoke("grade_essay_answer", { sessionId: sessionId.value, questionId: item.questionId, score: value });
+			await kirimNilai(item);
 			await load();
 		} catch (e) {
 			gradeError.value = e instanceof Error ? e.message : String(e);
@@ -119,30 +138,31 @@
 		}
 	};
 
-	const downloadCsv = (filename: string, rows: (string | number)[][]) => {
-		const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, "\"\"")}"`).join(",")).join("\n");
-		const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = filename;
-		a.click();
-		URL.revokeObjectURL(url);
+	const saveAllGrades = async () => {
+		gradeError.value = "";
+		savingAll.value = true;
+		try {
+			for (const item of perluDisimpan.value) await kirimNilai(item);
+		} catch (e) {
+			gradeError.value = e instanceof Error ? e.message : String(e);
+		} finally {
+			await load();
+			savingAll.value = false;
+		}
 	};
 
-	const exportDetail = () => {
+	const { exportStudentDetailXlsx, safeName } = useHasilExport();
+	const exporting = ref(false);
+
+	const exportDetail = async () => {
 		if (!detail.value) return;
-		downloadCsv(`hasil-${detail.value.studentName}.csv`, [
-			["No", "Tipe", "Soal", "Jawaban Siswa", "Kunci/Nilai", "Status"],
-			...detail.value.items.map((it, i) => [
-				i + 1,
-				it.questionType === "essay" ? "Esai" : "PG",
-				it.questionText,
-				it.studentAnswer ?? "-",
-				it.questionType === "essay" ? `${it.essayScore ?? "-"} / ${it.maxScore}` : (it.correctAnswer ?? "-"),
-				it.questionType === "essay" ? essayStatus(it) : (it.isCorrect ? "Benar" : "Salah")
-			])
-		]);
+		exporting.value = true;
+		try {
+			const bagian = [detail.value.studentName, detail.value.subject, detail.value.jenis].filter(Boolean).join(" ");
+			await exportStudentDetailXlsx(`hasil-${safeName(bagian)}.xlsx`, [{ sessionId: sessionId.value }]);
+		} finally {
+			exporting.value = false;
+		}
 	};
 
 	onMounted(load);
@@ -162,8 +182,9 @@
 						icon="lucide:download"
 						variant="soft"
 						:disabled="!detail"
+						:loading="exporting"
 						@click="exportDetail">
-						Export (CSV)
+						Export (Excel)
 					</UButton>
 				</template>
 			</UDashboardNavbar>
@@ -271,6 +292,18 @@
 
 					<template #essay>
 						<div class="space-y-3 mt-4">
+							<div v-if="perluDisimpan.length" class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+								<p class="text-sm">
+									{{ perluDisimpan.length }} nilai esai belum disimpan.
+								</p>
+								<UButton
+									icon="lucide:save"
+									size="sm"
+									:loading="savingAll"
+									@click="saveAllGrades">
+									Simpan semua nilai
+								</UButton>
+							</div>
 							<div v-for="(item, i) in essayItems" :key="item.questionId" class="p-3 rounded-md border border-default">
 								<p class="font-medium">
 									{{ i + 1 }}. <span v-html="renderSoalMarkdown(item.questionText)" />
@@ -279,41 +312,54 @@
 									Jawaban siswa: <strong>{{ item.studentAnswer || "(tidak dijawab)" }}</strong>
 								</p>
 
-								<div class="flex items-center gap-3 mt-3">
-									<UFormField label="Nilai" :description="`Maks. ${item.maxScore}`">
-										<UInputNumber
-											v-model="drafts[item.questionId]"
-											:min="0"
-											:max="item.maxScore"
-											class="max-w-32" />
+								<div class="flex flex-wrap items-end gap-3 mt-3">
+									<UFormField label="Nilai" :description="`${essayMin} sampai ${item.maxScore}`">
+										<!-- Tombol simpan menempel di kolom nilai: tekan +/− lalu langsung simpan. -->
+										<UFieldGroup>
+											<UInputNumber
+												v-model="drafts[item.questionId]"
+												:min="essayMin"
+												:max="item.maxScore"
+												:step="0.5"
+												class="w-36"
+												@keydown.enter.prevent="saveGrade(item)" />
+											<UButton
+												:icon="belumDisimpan(item) ? 'lucide:save' : 'lucide:check'"
+												:color="belumDisimpan(item) ? 'primary' : 'success'"
+												:variant="belumDisimpan(item) ? 'solid' : 'soft'"
+												:disabled="!belumDisimpan(item)"
+												:loading="savingId === item.questionId"
+												@click="saveGrade(item)">
+												{{ belumDisimpan(item) ? "Simpan" : "Tersimpan" }}
+											</UButton>
+										</UFieldGroup>
 									</UFormField>
-									<UButton
-										size="sm"
-										variant="soft"
-										:loading="savingId === item.questionId"
-										class="mt-6"
-										@click="saveGrade(item)">
-										Simpan Nilai
-									</UButton>
 									<UBadge
-										v-if="item.essayScore !== null"
+										v-if="item.essayScore !== null && !belumDisimpan(item)"
 										color="success"
 										variant="subtle"
-										class="mt-6">
+										class="mb-1.5">
 										Sudah dinilai
+									</UBadge>
+									<UBadge
+										v-else-if="belumDisimpan(item)"
+										color="warning"
+										variant="subtle"
+										class="mb-1.5">
+										Belum disimpan
 									</UBadge>
 									<UBadge
 										v-else-if="item.studentAnswer?.trim()"
 										color="warning"
 										variant="subtle"
-										class="mt-6">
+										class="mb-1.5">
 										Perlu dinilai
 									</UBadge>
 									<UBadge
 										v-else
 										color="neutral"
 										variant="subtle"
-										class="mt-6">
+										class="mb-1.5">
 										Tidak dijawab
 									</UBadge>
 								</div>

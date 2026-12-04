@@ -1,6 +1,32 @@
 use crate::db::Db;
 use rusqlite::params;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+// Rentang nilai esai yang dipakai guru saat menilai. "awal" langsung terisi di kolom nilai.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct NilaiEsai {
+	pub min: f64,
+	pub max: f64,
+	pub awal: f64
+}
+
+impl NilaiEsai {
+	pub const BAWAAN: NilaiEsai = NilaiEsai { min: 0.0, max: 3.0, awal: 2.0 };
+
+	fn validate(self) -> Result<Self, String> {
+		let NilaiEsai { min, max, awal } = self;
+		if ![min, max, awal].iter().all(|v| v.is_finite()) || min < 0.0 || max > 1000.0 {
+			return Err("Nilai esai harus antara 0 sampai 1000.".to_string());
+		}
+		if max <= min {
+			return Err("Nilai maksimal esai harus lebih besar dari nilai minimal.".to_string());
+		}
+		if awal < min || awal > max {
+			return Err(format!("Nilai awal esai harus di antara {min} dan {max}."));
+		}
+		Ok(self)
+	}
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -87,7 +113,9 @@ pub struct ExamSummary {
 	pub randomize_essay: bool,
 	pub randomize_options: bool,
 	pub require_pin: bool,
-	pub pg_weight: f64
+	pub pg_weight: f64,
+	// Kosong pada ujian lama: tiap esai dinilai sampai skor soalnya.
+	pub nilai_esai: Option<NilaiEsai>
 }
 
 pub fn list_exams(db: &Db) -> Result<Vec<ExamSummary>, String> {
@@ -95,7 +123,8 @@ pub fn list_exams(db: &Db) -> Result<Vec<ExamSummary>, String> {
 	let mut stmt = conn
 		.prepare(
 			"SELECT e.id, s.name, e.class, e.jenis, e.title, e.duration, e.scheduled_at, e.window_end, e.token,
-			        e.randomize_pg, e.randomize_essay, e.randomize_options, e.require_pin, e.pg_weight
+			        e.randomize_pg, e.randomize_essay, e.randomize_options, e.require_pin, e.pg_weight,
+			        e.essay_min, e.essay_max, e.essay_default
 			 FROM exams e
 			 JOIN subjects s ON s.id = e.subject_id
 			 ORDER BY e.id DESC",
@@ -118,7 +147,11 @@ pub fn list_exams(db: &Db) -> Result<Vec<ExamSummary>, String> {
 				randomize_essay: r.get::<_, Option<i64>>(10)?.unwrap_or(1) != 0,
 				randomize_options: r.get::<_, Option<i64>>(11)?.unwrap_or(1) != 0,
 				require_pin: r.get::<_, Option<i64>>(12)?.unwrap_or(0) != 0,
-				pg_weight: r.get::<_, Option<f64>>(13)?.unwrap_or(100.0)
+				pg_weight: r.get::<_, Option<f64>>(13)?.unwrap_or(100.0),
+				nilai_esai: match (r.get::<_, Option<f64>>(14)?, r.get::<_, Option<f64>>(15)?, r.get::<_, Option<f64>>(16)?) {
+					(Some(min), Some(max), Some(awal)) => Some(NilaiEsai { min, max, awal }),
+					_ => None
+				}
 			})
 		})
 		.map_err(|e| e.to_string())?;
@@ -175,18 +208,21 @@ pub fn create_exam(
 	randomize_essay: bool,
 	randomize_options: Option<bool>,
 	require_pin: Option<bool>,
-	pg_weight: Option<f64>
+	pg_weight: Option<f64>,
+	nilai_esai: Option<NilaiEsai>
 ) -> Result<i64, String> {
 	let rand_opts = randomize_options.unwrap_or(true);
 	let req_pin = require_pin.unwrap_or(false);
 	let weight = pg_weight.unwrap_or(100.0);
 	validate_schedule(duration, scheduled_at, window_end, weight)?;
+	let esai = nilai_esai.unwrap_or(NilaiEsai::BAWAAN).validate()?;
 	let token = normalize_token(&token)?;
 
 	let conn = db.lock().unwrap();
 	conn.execute(
-		"INSERT INTO exams (subject_id, class, jenis, title, duration, scheduled_at, window_end, token, randomize_pg, randomize_essay, randomize_options, require_pin, pg_weight)
-		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+		"INSERT INTO exams (subject_id, class, jenis, title, duration, scheduled_at, window_end, token, randomize_pg, randomize_essay, randomize_options, require_pin, pg_weight,
+		                    essay_min, essay_max, essay_default)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
 		params![
 			subject_id,
 			class,
@@ -200,7 +236,10 @@ pub fn create_exam(
 			randomize_essay as i64,
 			rand_opts as i64,
 			req_pin as i64,
-			weight
+			weight,
+			esai.min,
+			esai.max,
+			esai.awal
 		]
 	)
 	.map_err(friendly_db_error)?;
@@ -223,16 +262,19 @@ pub fn update_exam(
 	randomize_essay: bool,
 	randomize_options: Option<bool>,
 	require_pin: Option<bool>,
-	pg_weight: Option<f64>
+	pg_weight: Option<f64>,
+	nilai_esai: Option<NilaiEsai>
 ) -> Result<(), String> {
 	let rand_opts = randomize_options.unwrap_or(true);
 	let req_pin = require_pin.unwrap_or(false);
 	let weight = pg_weight.unwrap_or(100.0);
 	validate_schedule(duration, scheduled_at, window_end, weight)?;
+	let esai = nilai_esai.map(NilaiEsai::validate).transpose()?;
 	let token = normalize_token(&token)?;
 
-	db.lock()
-		.unwrap()
+	let mut conn = db.lock().unwrap();
+	let tx = conn.transaction().map_err(|e| e.to_string())?;
+	tx
 		.execute(
 			"UPDATE exams SET subject_id = ?1, class = ?2, jenis = ?3, title = ?4, duration = ?5, scheduled_at = ?6, window_end = ?7,
 			 token = ?8, randomize_pg = ?9, randomize_essay = ?10, randomize_options = ?11, require_pin = ?12, pg_weight = ?13 WHERE id = ?14",
@@ -254,6 +296,22 @@ pub fn update_exam(
 			]
 		)
 		.map_err(friendly_db_error)?;
+
+	if let Some(esai) = esai {
+		tx.execute(
+			"UPDATE exams SET essay_min = ?1, essay_max = ?2, essay_default = ?3 WHERE id = ?4",
+			params![esai.min, esai.max, esai.awal, id]
+		)
+		.map_err(|e| e.to_string())?;
+		// Nilai esai yang sudah diberikan ikut masuk ke rentang baru supaya nilai akhir tetap masuk akal.
+		tx.execute(
+			"UPDATE exam_answers SET essay_score = MIN(MAX(essay_score, ?1), ?2)
+			 WHERE essay_score IS NOT NULL AND session_id IN (SELECT id FROM exam_sessions WHERE exam_id = ?3)",
+			params![esai.min, esai.max, id]
+		)
+		.map_err(|e| e.to_string())?;
+	}
+	tx.commit().map_err(|e| e.to_string())?;
 	Ok(())
 }
 
@@ -296,7 +354,8 @@ mod tests {
 			true,
 			Some(true),
 			Some(true),
-			Some(70.0)
+			Some(70.0),
+			None
 		)
 		.unwrap();
 		assert!(exam_id > 0);
@@ -311,6 +370,7 @@ mod tests {
 		assert!(exams[0].randomize_options);
 		assert!(exams[0].require_pin);
 		assert_eq!(exams[0].pg_weight, 70.0);
+		assert_eq!(exams[0].nilai_esai, Some(NilaiEsai::BAWAAN), "ujian baru: esai 0 sampai 3, terisi 2");
 
 		drop(db);
 		let _ = std::fs::remove_dir_all(&dir);
@@ -322,7 +382,7 @@ mod tests {
 		let dir = std::env::temp_dir().join(format!("niluji_exam_delete_test_{}_{nanos}", std::process::id()));
 		let db = crate::db::open(&dir);
 		let subject = create_subject(&db, "Uji Hapus".into(), None).unwrap();
-		let exam = create_exam(&db, subject, None, None, "U".into(), 30, 1, 2, "abcd12".into(), true, true, None, None, None).unwrap();
+		let exam = create_exam(&db, subject, None, None, "U".into(), 30, 1, 2, "abcd12".into(), true, true, None, None, None, None).unwrap();
 		assert_eq!(list_exams(&db).unwrap()[0].token, "ABCD12");
 		assert!(!list_exams(&db).unwrap()[0].require_pin, "ujian baru cukup NISN dan token secara bawaan");
 		db.lock()

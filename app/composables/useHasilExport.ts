@@ -1,5 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import type ExcelJS from "exceljs";
+import {
+	type HasilSessionDetail,
+	namaLembar,
+	tambahLembarRekap,
+	tambahLembarSiswa,
+	workbookBaru,
+	workbookBytes
+} from "~/utils/hasilXlsx";
 
 export interface HasilSessionRow {
 	studentName: string
@@ -20,8 +29,8 @@ export interface HasilSessionRow {
 	autoSubmitted?: boolean
 }
 
-const finalScoreText = (s: HasilSessionRow) => {
-	if (s.finalScore !== null && s.finalScore !== undefined) return s.finalScore.toFixed(0);
+const finalScoreCell = (s: HasilSessionRow): string | number => {
+	if (s.finalScore !== null && s.finalScore !== undefined) return Math.round(s.finalScore);
 	return s.submittedAt && s.essayPending ? "Menunggu nilai esai" : "-";
 };
 
@@ -32,9 +41,12 @@ const statusText = (s: HasilSessionRow) => {
 	return "Sedang mengerjakan";
 };
 
-const headerRow = ["Nama", "NISN", "Mata Pelajaran", "Jenis Ujian", "Ujian", "Progress", "Status", "Nilai PG", "Nilai Esai", "Nilai Akhir"];
+const rekapKolom = ["No", "Nama", "NISN", "Mata Pelajaran", "Jenis Ujian", "Ujian", "Progress", "Status", "Nilai PG", "Nilai Esai", "Nilai Akhir"];
+const rekapLebar = [5, 28, 14, 18, 14, 28, 10, 22, 10, 10, 14];
+const rekapTengah = [1, 3, 7, 9, 10, 11];
 
-const toRow = (s: HasilSessionRow) => [
+const toRow = (s: HasilSessionRow, i: number): (string | number)[] => [
+	i + 1,
 	s.studentName,
 	s.studentNisn,
 	s.subject,
@@ -42,18 +54,19 @@ const toRow = (s: HasilSessionRow) => [
 	s.examTitle,
 	`${s.answeredCount}/${s.totalQuestions}`,
 	statusText(s),
-	s.score === null || s.score === undefined || s.pgTotal === 0 ? "-" : s.score.toFixed(0),
-	s.essayScore === null || s.essayScore === undefined ? "-" : s.essayScore.toFixed(0),
-	finalScoreText(s)
+	s.score === null || s.score === undefined || s.pgTotal === 0 ? "-" : Math.round(s.score),
+	s.essayScore === null || s.essayScore === undefined ? "-" : Math.round(s.essayScore),
+	finalScoreCell(s)
 ];
 
-// SheetJS dan JSZip dimuat saat guru benar-benar mengekspor, supaya halaman Hasil Ujian cepat terbuka.
-const sheetBytes = async (rows: (string | number)[][]): Promise<Uint8Array> => {
-	const XLSX = await import("xlsx");
-	const sheet = XLSX.utils.aoa_to_sheet(rows);
-	const workbook = XLSX.utils.book_new();
-	XLSX.utils.book_append_sheet(workbook, sheet, "Hasil");
-	return new Uint8Array(XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+const gabungUnik = (values: (string | null | undefined)[]) => [...new Set(values.map((v) => v?.trim()).filter(Boolean))].join(", ") || "-";
+
+const byName = (a: HasilSessionRow, b: HasilSessionRow) => a.studentName.localeCompare(b.studentName, "id");
+
+// ExcelJS dan JSZip dimuat saat guru benar-benar mengekspor, supaya halaman Hasil Ujian cepat terbuka.
+const muatExcel = async (): Promise<typeof ExcelJS> => {
+	const mod = await import("exceljs");
+	return (mod.default ?? mod) as typeof ExcelJS;
 };
 
 export const useHasilExport = () => {
@@ -65,47 +78,85 @@ export const useHasilExport = () => {
 		toast.add({ title: "Export gagal", description: message, icon: "lucide:x", color: "error" });
 	};
 
-	const exportOneXlsx = async (defaultFilename: string, sessions: HasilSessionRow[]) => {
-		if (!sessions.length) {
-			toast.add({ title: "Tidak ada data untuk diekspor", color: "warning", icon: "lucide:alert-triangle" });
-			return;
+	const kosong = () => toast.add({ title: "Tidak ada data untuk diekspor", color: "warning", icon: "lucide:alert-triangle" });
+
+	const selesai = (description: string) => toast.add({ title: "Export selesai", description, icon: "lucide:check", color: "success" });
+
+	// Nama sekolah untuk kop. Bila belum diisi di Pengaturan, kop cukup tanpa nama sekolah.
+	const namaSekolah = async () => {
+		try {
+			return (await invoke<{ name: string }>("get_school")).name;
+		} catch {
+			return "";
 		}
+	};
+
+	const simpan = async (path: string, bytes: Uint8Array) => {
+		await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
+	};
+
+	const rekapBytes = async (Excel: typeof ExcelJS, sessions: HasilSessionRow[], sekolah: string) => {
+		const workbook = workbookBaru(Excel);
+		const urut = [...sessions].sort(byName);
+		tambahLembarRekap(
+			workbook,
+			{
+				judul: "Rekap Hasil Ujian",
+				sekolah,
+				keterangan: [
+					["Kelas", gabungUnik(urut.map((s) => s.class))],
+					["Mata Pelajaran", gabungUnik(urut.map((s) => s.subject))],
+					["Jenis Ujian", gabungUnik(urut.map((s) => s.jenis))],
+					["Jumlah Siswa", new Set(urut.map((s) => s.studentNisn)).size]
+				]
+			},
+			rekapKolom,
+			urut.map(toRow),
+			{ namaLembar: "Rekap", lebar: rekapLebar, kolomTengah: rekapTengah }
+		);
+		return workbookBytes(workbook);
+	};
+
+	const siswaBytes = async (Excel: typeof ExcelJS, sessionIds: number[], sekolah: string) => {
+		const workbook = workbookBaru(Excel);
+		const dipakai = new Set<string>();
+		const details = await Promise.all(sessionIds.map((sessionId) => invoke<HasilSessionDetail>("get_exam_session_detail", { sessionId })));
+		for (const detail of details) {
+			tambahLembarSiswa(workbook, detail, {
+				sekolah,
+				namaLembar: namaLembar([detail.subject, detail.jenis].filter(Boolean).join(" "), dipakai)
+			});
+		}
+		return workbookBytes(workbook);
+	};
+
+	const exportOneXlsx = async (defaultFilename: string, sessions: HasilSessionRow[]) => {
+		if (!sessions.length) return kosong();
 		try {
 			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Excel", extensions: ["xlsx"] }] });
 			if (!path) return;
 
-			const bytes = await sheetBytes([headerRow, ...sessions.map(toRow)]);
-			await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
-
-			toast.add({ title: "Export selesai", description: `File disimpan di ${path}`, icon: "lucide:check", color: "success" });
+			const [Excel, sekolah] = await Promise.all([muatExcel(), namaSekolah()]);
+			await simpan(path, await rekapBytes(Excel, sessions, sekolah));
+			selesai(`File disimpan di ${path}`);
 		} catch (error) {
 			reportError("exportOneXlsx", error);
 		}
 	};
 
 	const exportZipOfXlsx = async (defaultFilename: string, files: { name: string, sessions: HasilSessionRow[] }[]) => {
-		if (!files.length) {
-			toast.add({ title: "Tidak ada data untuk diekspor", color: "warning", icon: "lucide:alert-triangle" });
-			return;
-		}
+		if (!files.length) return kosong();
 		try {
 			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Zip", extensions: ["zip"] }] });
 			if (!path) return;
 
-			const { default: JSZip } = await import("jszip");
+			const [Excel, sekolah, { default: JSZip }] = await Promise.all([muatExcel(), namaSekolah(), import("jszip")]);
 			const zip = new JSZip();
 			for (const file of files) {
-				zip.file(`${file.name}.xlsx`, await sheetBytes([headerRow, ...file.sessions.map(toRow)]));
+				zip.file(`${file.name}.xlsx`, await rekapBytes(Excel, file.sessions, sekolah));
 			}
-			const bytes = await zip.generateAsync({ type: "uint8array" });
-			await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
-
-			toast.add({
-				title: "Export selesai",
-				description: `${files.length} file disimpan dalam ${path}`,
-				icon: "lucide:check",
-				color: "success"
-			});
+			await simpan(path, await zip.generateAsync({ type: "uint8array" }));
+			selesai(`${files.length} file disimpan dalam ${path}`);
 		} catch (error) {
 			reportError("exportZipOfXlsx", error);
 		}
@@ -113,98 +164,38 @@ export const useHasilExport = () => {
 
 	const safeName = (s: string) => s.trim().replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-");
 
-	interface AnswerDetail {
-		questionId: number
-		questionText: string
-		questionType: string
-		studentAnswer: string | null
-		correctAnswer: string | null
-		isCorrect: boolean
-		essayScore: number | null
-		maxScore: number
-	}
-
-	interface SessionDetail {
-		studentName: string
-		examTitle: string
-		subject: string
-		items: AnswerDetail[]
-	}
-
-	const detailHeaderRow = ["Mata Pelajaran", "Jenis Ujian", "Ujian", "No", "Soal", "Tipe", "Jawaban Siswa", "Kunci Jawaban", "Hasil"];
-
-	const answerResult = (item: AnswerDetail) => {
-		if (item.questionType === "essay") {
-			if (item.essayScore !== null) return `${item.essayScore}/${item.maxScore}`;
-			return item.studentAnswer?.trim() ? "Belum dinilai" : "Tidak dijawab";
-		}
-		return item.isCorrect ? "Benar" : "Salah";
-	};
-
-	const fetchSessionDetailRows = async (sessionId: number, jenis: string | null): Promise<(string | number)[][]> => {
-		const detail = await invoke<SessionDetail>("get_exam_session_detail", { sessionId });
-		return detail.items.map((item, i) => [
-			detail.subject,
-			jenis ?? "-",
-			detail.examTitle,
-			i + 1,
-			item.questionText,
-			item.questionType === "essay" ? "Esai" : "PG",
-			item.studentAnswer ?? "-",
-			item.questionType === "essay" ? "-" : (item.correctAnswer ?? "-"),
-			answerResult(item)
-		]);
-	};
-
-	const exportStudentDetailXlsx = async (
-		defaultFilename: string,
-		sessions: { sessionId: number, jenis: string | null }[]
-	) => {
-		if (!sessions.length) {
-			toast.add({ title: "Tidak ada data untuk diekspor", color: "warning", icon: "lucide:alert-triangle" });
-			return;
-		}
+	// Satu file per siswa, satu lembar per ujian yang diikutinya.
+	const exportStudentDetailXlsx = async (defaultFilename: string, sessions: { sessionId: number }[]) => {
+		if (!sessions.length) return kosong();
 		try {
 			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Excel", extensions: ["xlsx"] }] });
 			if (!path) return;
 
-			const rows = (await Promise.all(sessions.map((s) => fetchSessionDetailRows(s.sessionId, s.jenis)))).flat();
-			const bytes = await sheetBytes([detailHeaderRow, ...rows]);
-			await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
-
-			toast.add({ title: "Export selesai", description: `File disimpan di ${path}`, icon: "lucide:check", color: "success" });
+			const [Excel, sekolah] = await Promise.all([muatExcel(), namaSekolah()]);
+			await simpan(path, await siswaBytes(Excel, sessions.map((s) => s.sessionId), sekolah));
+			selesai(`File disimpan di ${path}`);
 		} catch (error) {
 			reportError("exportStudentDetailXlsx", error);
 		}
 	};
 
-	const exportStudentDetailZip = async (
-		defaultFilename: string,
-		students: { name: string, sessions: { sessionId: number, jenis: string | null }[] }[]
-	) => {
-		if (!students.length) {
-			toast.add({ title: "Tidak ada data untuk diekspor", color: "warning", icon: "lucide:alert-triangle" });
-			return;
-		}
+	const exportStudentDetailZip = async (defaultFilename: string, students: { name: string, sessions: { sessionId: number }[] }[]) => {
+		if (!students.length) return kosong();
 		try {
 			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Zip", extensions: ["zip"] }] });
 			if (!path) return;
 
-			const { default: JSZip } = await import("jszip");
+			const [Excel, sekolah, { default: JSZip }] = await Promise.all([muatExcel(), namaSekolah(), import("jszip")]);
 			const zip = new JSZip();
+			const namaFile = new Set<string>();
 			for (const student of students) {
-				const rows = (await Promise.all(student.sessions.map((s) => fetchSessionDetailRows(s.sessionId, s.jenis)))).flat();
-				zip.file(`${safeName(student.name)}.xlsx`, await sheetBytes([detailHeaderRow, ...rows]));
+				let nama = safeName(student.name) || "siswa";
+				for (let i = 2; namaFile.has(nama.toLowerCase()); i++) nama = `${safeName(student.name)}-${i}`;
+				namaFile.add(nama.toLowerCase());
+				zip.file(`${nama}.xlsx`, await siswaBytes(Excel, student.sessions.map((s) => s.sessionId), sekolah));
 			}
-			const bytes = await zip.generateAsync({ type: "uint8array" });
-			await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
-
-			toast.add({
-				title: "Export selesai",
-				description: `${students.length} file disimpan dalam ${path}`,
-				icon: "lucide:check",
-				color: "success"
-			});
+			await simpan(path, await zip.generateAsync({ type: "uint8array" }));
+			selesai(`${students.length} file disimpan dalam ${path}`);
 		} catch (error) {
 			reportError("exportStudentDetailZip", error);
 		}

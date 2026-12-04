@@ -149,7 +149,10 @@ struct JoinPayload {
 	#[serde(default)]
 	pin: Option<String>,
 	#[serde(default)]
-	device_token: Option<String>
+	device_token: Option<String>,
+	// Dikirim halaman ujian yang di-refresh agar siswa langsung kembali ke ujiannya.
+	#[serde(default)]
+	session_token: Option<String>
 }
 
 async fn exam_join(
@@ -163,7 +166,14 @@ async fn exam_join(
 	let db = state.db.clone();
 	let nisn = payload.nisn.clone();
 	let result = blocking(move || {
-		exam_session::join(&db, &payload.token, &payload.nisn, payload.pin.as_deref(), payload.device_token.as_deref())
+		exam_session::join_resuming(
+			&db,
+			&payload.token,
+			&payload.nisn,
+			payload.pin.as_deref(),
+			payload.device_token.as_deref(),
+			payload.session_token.as_deref()
+		)
 	})
 	.await;
 

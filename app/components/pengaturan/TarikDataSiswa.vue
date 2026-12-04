@@ -3,9 +3,9 @@
 	import { invoke } from "@tauri-apps/api/core";
 	import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 	import { open as openUrl } from "@tauri-apps/plugin-shell";
+	import { SUMBER_SISWA_CSV } from "~/utils/sumberSiswa";
 
-	const CSV_URL =
-		"https://docs.google.com/spreadsheets/d/e/2PACX-1vS2dCk5Yo9KFKBqo8fT0vq8941YB6AIZvjseHzEwyOOcN6CwfCiPqc944JJwKlnCYs1e9VC5CpK4lBf/pub?output=csv";
+	const CSV_URL = SUMBER_SISWA_CSV;
 	const CONNECTION_CHECK_URL = "https://docs.google.com/";
 	const EDIT_SHEET_URL = "https://docs.google.com/spreadsheets/d/1p4_wCArJP0p2Ap70UUx3hcIXZLgP7cZumF2AJNQN-LY/edit?gid=0#gid=0";
 

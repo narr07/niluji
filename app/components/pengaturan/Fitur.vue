@@ -39,6 +39,16 @@
 			]
 		},
 		{
+			judul: "Tarik Paket Sekolah",
+			menu: "Pengaturan > Tarik Paket Sekolah",
+			icon: "i-lucide-package",
+			ringkasan: "Tarik siswa, soal per mata pelajaran, dan jadwal ujian yang disiapkan admin untuk sekolah dan kelas Anda, sekali jalan.",
+			isi: [
+				"Pilih kecamatan, gugus, sekolah, kelas, dan jenis ujian, lalu ketik NPSN sekolah. NPSN harus sama dengan NPSN di Data Sekolah.",
+				"Periksa jumlah siswa (dari Google Sheet), soal, dan jadwalnya, lalu klik Tarik semua. Menarik ulang memperbarui data yang sama, tidak menggandakan."
+			]
+		},
+		{
 			judul: "Tarik Data Siswa",
 			menu: "Pengaturan > Tarik Data Siswa",
 			icon: "i-lucide-users",
@@ -53,6 +63,11 @@
 
 	const exportOpen = ref(false);
 	const publikasiOpen = ref(false);
+	const paketSekolahOpen = ref(false);
+	const paketSekolahMounted = ref(false);
+	watch(paketSekolahOpen, (open) => {
+		if (open) paketSekolahMounted.value = true;
+	});
 	// Jendela pembuat soal baru dimuat saat pertama dibuka, lalu tetap terpasang.
 	const publikasiMounted = ref(false);
 	watch(publikasiOpen, (open) => {
@@ -225,6 +240,23 @@
 			</UPageCard>
 
 			<UPageCard
+				title="Publikasikan Paket Sekolah"
+				description="Khusus admin: satu paket per sekolah dan kelas berisi soal per mapel dan jadwal ujian. Guru tinggal menarik sekali jalan, siswanya ikut dari Google Sheet."
+				icon="i-lucide-package">
+				<p class="text-xs text-muted mt-2">
+					Memakai token dan daftar gugus yang sama dengan Publikasikan Bank Soal Gugus. Data siswa tidak ikut diterbitkan.
+				</p>
+				<UButton
+					icon="lucide:package"
+					variant="soft"
+					size="sm"
+					class="mt-3"
+					@click="paketSekolahOpen = true">
+					Buka
+				</UButton>
+			</UPageCard>
+
+			<UPageCard
 				title="Backup Database"
 				description="Backup harian dibuat saat aplikasi dibuka dan diperbarui tiap jam, disimpan untuk 14 hari pemakaian. Gambar soal ikut dicadangkan."
 				icon="i-lucide-database-backup">
@@ -267,4 +299,5 @@
 
 	<PengaturanExportSoalModal v-model:open="exportOpen" />
 	<LazyPengaturanPublikasiSoalModal v-if="publikasiMounted" v-model:open="publikasiOpen" />
+	<LazyPengaturanPublikasiPaketSekolahModal v-if="paketSekolahMounted" v-model:open="paketSekolahOpen" />
 </template>

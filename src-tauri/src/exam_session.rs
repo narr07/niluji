@@ -323,12 +323,38 @@ fn resume_session(conn: &Connection, mut session: SessionRow, device_token: &str
 	Ok(session)
 }
 
+// Server memakai join_resuming; bentuk singkat ini untuk tes.
+#[cfg(test)]
 pub fn join(
 	db: &Db,
 	token: &str,
 	nisn: &str,
 	pin: Option<&str>,
 	device_token: Option<&str>
+) -> Result<JoinResponse, String> {
+	join_resuming(db, token, nisn, pin, device_token, None)
+}
+
+// Token sesi lama hanya berlaku untuk sesi yang belum dikumpulkan milik siswa ini di ujian ini.
+fn holds_session(conn: &Connection, exam_id: i64, nisn: &str, session_token: Option<&str>) -> Result<bool, String> {
+	let Some(given) = session_token.map(str::trim).filter(|s| !s.is_empty()) else {
+		return Ok(false);
+	};
+	Ok(find_session(conn, exam_id, nisn)?
+		.filter(|s| s.submitted_at.is_none())
+		.and_then(|s| s.session_token)
+		.is_some_and(|stored| !stored.trim().is_empty() && secrets_match(given, stored.trim())))
+}
+
+// Sama dengan join, ditambah token sesi yang disimpan halaman ujian. Siswa yang me-refresh
+// browser kembali ke ujiannya tanpa mengetik PIN lagi; kunci perangkat tetap diperiksa.
+pub fn join_resuming(
+	db: &Db,
+	token: &str,
+	nisn: &str,
+	pin: Option<&str>,
+	device_token: Option<&str>,
+	session_token: Option<&str>
 ) -> Result<JoinResponse, String> {
 	let conn = db.lock().unwrap();
 	let nisn = nisn.trim();
@@ -343,7 +369,7 @@ pub fn join(
 
 	let exam = find_exam(&conn, token)?;
 
-	if exam.require_pin {
+	if exam.require_pin && !holds_session(&conn, exam.id, nisn, session_token)? {
 		let given = pin.unwrap_or("").trim();
 		if given.is_empty() {
 			return Err(ERR_PIN_REQUIRED.to_string());
@@ -628,14 +654,19 @@ pub struct AnswerDetail {
 #[serde(rename_all = "camelCase")]
 pub struct SessionDetail {
 	pub student_name: String,
+	pub student_nisn: String,
 	pub exam_title: String,
 	pub class: Option<String>,
 	pub subject: String,
+	pub jenis: Option<String>,
 	pub score: Option<f64>,
 	pub essay_score: Option<f64>,
 	pub final_score: Option<f64>,
 	pub essay_pending: i64,
 	pub pg_weight: f64,
+	// Batas bawah dan nilai yang langsung terisi saat guru menilai esai.
+	pub essay_min: f64,
+	pub essay_default: Option<f64>,
 	pub pg_submitted_at: Option<i64>,
 	pub submitted_at: Option<i64>,
 	pub items: Vec<AnswerDetail>,
@@ -679,31 +710,68 @@ pub fn session_detail(db: &Db, session_id: i64) -> Result<SessionDetail, String>
 	let conn = db.lock().unwrap();
 
 	#[allow(clippy::type_complexity)]
-	let (student_name, exam_title, class, subject, score, pg_submitted_at, submitted_at, pg_weight): (
+	let (
+		student_name,
+		student_nisn,
+		exam_title,
+		class,
+		subject,
+		jenis,
+		score,
+		pg_submitted_at,
+		submitted_at,
+		pg_weight,
+		essay_min,
+		essay_default
+	): (
+		String,
 		String,
 		String,
 		Option<String>,
 		String,
+		Option<String>,
 		Option<f64>,
 		Option<i64>,
 		Option<i64>,
-		f64
+		f64,
+		f64,
+		Option<f64>
 	) = conn
 		.query_row(
-			"SELECT es.student_name, e.title, e.class, s.name, es.score, es.pg_submitted_at, es.submitted_at, COALESCE(e.pg_weight, 100.0)
+			"SELECT es.student_name, es.student_nisn, e.title, e.class, s.name, e.jenis, es.score, es.pg_submitted_at,
+			        es.submitted_at, COALESCE(e.pg_weight, 100.0), COALESCE(e.essay_min, 0), e.essay_default
 			 FROM exam_sessions es
 			 JOIN exams e ON e.id = es.exam_id
 			 JOIN subjects s ON s.id = e.subject_id
 			 WHERE es.id = ?1",
 			params![session_id],
-			|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+			|r| {
+				Ok((
+					r.get(0)?,
+					r.get(1)?,
+					r.get(2)?,
+					r.get(3)?,
+					r.get(4)?,
+					r.get(5)?,
+					r.get(6)?,
+					r.get(7)?,
+					r.get(8)?,
+					r.get(9)?,
+					r.get(10)?,
+					r.get(11)?
+				))
+			}
 		)
 		.map_err(|_| "Sesi ujian tidak ditemukan".to_string())?;
 
 	let mut stmt = conn
 		.prepare(
-			"SELECT q.question_id, q.question_text, q.question_type, q.answer_key, q.score, a.option_key, a.essay_score
+			"SELECT q.question_id, q.question_text, q.question_type, q.answer_key,
+			        CASE WHEN q.question_type = 'essay' THEN COALESCE(e.essay_max, q.score) ELSE q.score END,
+			        a.option_key, a.essay_score
 			 FROM exam_session_questions q
+			 JOIN exam_sessions es ON es.id = q.session_id
+			 JOIN exams e ON e.id = es.exam_id
 			 LEFT JOIN exam_answers a ON a.session_id = q.session_id AND a.question_id = q.question_id
 			 WHERE q.session_id = ?1
 			 ORDER BY q.question_id"
@@ -752,14 +820,18 @@ pub fn session_detail(db: &Db, session_id: i64) -> Result<SessionDetail, String>
 
 	Ok(SessionDetail {
 		student_name,
+		student_nisn,
 		exam_title,
 		class,
 		subject,
+		jenis,
 		score,
 		essay_score,
 		final_score,
 		essay_pending: essay.pending,
 		pg_weight,
+		essay_min,
+		essay_default,
 		pg_submitted_at,
 		submitted_at,
 		items,
@@ -770,18 +842,22 @@ pub fn session_detail(db: &Db, session_id: i64) -> Result<SessionDetail, String>
 pub fn grade_essay_answer(db: &Db, session_id: i64, question_id: i64, score: f64) -> Result<(), String> {
 	let conn = db.lock().unwrap();
 
-	let (question_type, max_score): (String, f64) = conn
+	let (question_type, min_score, max_score): (String, f64, f64) = conn
 		.query_row(
-			"SELECT question_type, score FROM exam_session_questions WHERE session_id = ?1 AND question_id = ?2",
+			"SELECT q.question_type, COALESCE(e.essay_min, 0), COALESCE(e.essay_max, q.score)
+			 FROM exam_session_questions q
+			 JOIN exam_sessions es ON es.id = q.session_id
+			 JOIN exams e ON e.id = es.exam_id
+			 WHERE q.session_id = ?1 AND q.question_id = ?2",
 			params![session_id, question_id],
-			|r| Ok((r.get(0)?, r.get(1)?))
+			|r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))
 		)
 		.map_err(|_| "Soal tidak ditemukan pada sesi ini".to_string())?;
 	if question_type != "essay" {
 		return Err("Hanya soal esai yang dinilai manual".to_string());
 	}
-	if !score.is_finite() || score < 0.0 || score > max_score {
-		return Err(format!("Nilai harus antara 0 dan {max_score}"));
+	if !score.is_finite() || score < min_score || score > max_score {
+		return Err(format!("Nilai harus antara {min_score} dan {max_score}"));
 	}
 
 	conn.execute(
@@ -834,7 +910,7 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 			        COALESCE(SUM(CASE WHEN TRIM(COALESCE(a.option_key, '')) != '' THEN 1 ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type != 'essay' THEN 1 ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type != 'essay' AND TRIM(COALESCE(a.option_key, '')) != '' THEN 1 ELSE 0 END), 0),
-			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN q.score ELSE 0 END), 0),
+			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN COALESCE(e.essay_max, q.score) ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN COALESCE(a.essay_score, 0) ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' AND TRIM(COALESCE(a.option_key, '')) != '' AND a.essay_score IS NULL THEN 1 ELSE 0 END), 0),
 			        COALESCE(es.auto_submitted, 0),
@@ -1371,6 +1447,29 @@ mod tests {
 	}
 
 	#[test]
+	fn refreshed_page_resumes_with_its_session_token_instead_of_the_pin() {
+		let f = setup();
+		f.db.lock().unwrap().execute("UPDATE exams SET require_pin = 1", []).unwrap();
+		let first = join(&f.db, "TOK123", "111", Some("654321"), Some("d")).unwrap();
+		answer(&f.db, first.session_id, &first.session_token, f.q1, "A", None).unwrap();
+
+		let resumed = join_resuming(&f.db, "TOK123", "111", None, Some("d"), Some(&first.session_token)).unwrap();
+		assert_eq!(resumed.session_id, first.session_id);
+		assert_eq!(resumed.answers.get(&f.q1).map(String::as_str), Some("A"));
+
+		// Token palsu atau milik siswa lain tetap butuh PIN, dan perangkat lain tetap ditolak.
+		assert_eq!(
+			join_resuming(&f.db, "TOK123", "111", None, Some("d"), Some("palsu")).unwrap_err(),
+			ERR_PIN_REQUIRED
+		);
+		assert_eq!(
+			join_resuming(&f.db, "TOK123", "222", None, Some("e"), Some(&first.session_token)).unwrap_err(),
+			ERR_PIN_REQUIRED
+		);
+		assert!(join_resuming(&f.db, "TOK123", "111", None, Some("lain"), Some(&first.session_token)).is_err());
+	}
+
+	#[test]
 	fn nisn_and_token_are_enough_when_pin_is_not_required() {
 		let f = setup();
 		f.db.lock().unwrap().execute("UPDATE exams SET require_pin = 0", []).unwrap();
@@ -1528,6 +1627,34 @@ mod tests {
 		assert!(grade_essay_answer(&f.db, joined.session_id, f.q1, 1.0).is_err());
 		assert!(grade_essay_answer(&f.db, joined.session_id, essay, 6.0).is_err());
 		assert!(grade_essay_answer(&f.db, joined.session_id, essay, f64::NAN).is_err());
+	}
+
+	#[test]
+	fn exam_essay_range_replaces_the_question_score() {
+		let f = setup();
+		let essay = add_essay(&f, 10.0);
+		f.db.lock()
+			.unwrap()
+			.execute("UPDATE exams SET essay_min = 1, essay_max = 3, essay_default = 2", [])
+			.unwrap();
+		let joined = join_a(&f);
+		answer(&f.db, joined.session_id, &joined.session_token, f.q1, "A", None).unwrap();
+		answer(&f.db, joined.session_id, &joined.session_token, essay, "Jawaban", None).unwrap();
+		submit(&f.db, joined.session_id, &joined.session_token).unwrap();
+
+		assert!(grade_essay_answer(&f.db, joined.session_id, essay, 4.0).is_err(), "di atas maksimal ujian");
+		assert!(grade_essay_answer(&f.db, joined.session_id, essay, 0.5).is_err(), "di bawah minimal ujian");
+		grade_essay_answer(&f.db, joined.session_id, essay, 3.0).unwrap();
+
+		let detail = session_detail(&f.db, joined.session_id).unwrap();
+		let item = detail.items.iter().find(|i| i.question_id == essay).unwrap();
+		assert_eq!(item.max_score, 3.0);
+		assert_eq!(detail.essay_min, 1.0);
+		assert_eq!(detail.essay_default, Some(2.0));
+		assert_eq!(detail.essay_score, Some(100.0));
+
+		let progress = list_sessions(&f.db).unwrap();
+		assert_eq!(progress[0].essay_score, Some(100.0));
 	}
 
 	#[test]

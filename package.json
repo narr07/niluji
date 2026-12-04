@@ -67,6 +67,7 @@
 		"@tiptap/starter-kit": "3.32.2",
 		"@tiptap/vue-3": "3.32.2",
 		"@vueuse/integrations": "15.0.0",
+		"exceljs": "4.4.0",
 		"jszip": "3.10.2",
 		"nuxt": "4.6.3",
 		"nuxt-charts": "2.2.3",

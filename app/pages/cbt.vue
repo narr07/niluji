@@ -123,6 +123,38 @@
 		return existing;
 	};
 
+	// Disimpan per tab browser (hilang saat tab ditutup) supaya siswa yang me-refresh halaman
+	// langsung kembali ke ujiannya. Jawaban sendiri selalu tersimpan di komputer pengawas.
+	const RESUME_KEY = "niluji-cbt-sesi";
+	interface ResumeState { nisn: string, name: string, presenceToken: string, token?: string, sessionToken?: string }
+
+	const readResume = (): ResumeState | null => {
+		try {
+			const raw = window.sessionStorage.getItem(RESUME_KEY);
+			const data = raw ? JSON.parse(raw) as Partial<ResumeState> : null;
+			return data && typeof data.nisn === "string" && data.nisn ? data as ResumeState : null;
+		} catch {
+			return null;
+		}
+	};
+
+	const writeResume = (extra: Pick<ResumeState, "token" | "sessionToken"> = {}) => {
+		try {
+			const data: ResumeState = { nisn: nisn.value.trim(), name: name.value, presenceToken: presenceToken.value, ...extra };
+			window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(data));
+		} catch {
+			// Penyimpanan browser penuh atau diblokir: siswa cukup masuk ulang seperti biasa.
+		}
+	};
+
+	const clearResume = () => {
+		try {
+			window.sessionStorage.removeItem(RESUME_KEY);
+		} catch {
+			// Abaikan, lihat writeResume.
+		}
+	};
+
 	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 	const postJson = async (path: string, body: unknown) => {
@@ -175,6 +207,7 @@
 			const data = await res.json() as { name: string, presenceToken: string };
 			name.value = data.name;
 			presenceToken.value = data.presenceToken;
+			writeResume();
 			stage.value = "token";
 		} catch (e) {
 			error.value = e instanceof Error ? e.message : "Gagal masuk";
@@ -254,10 +287,12 @@
 		clearInterval(timer);
 		answerQueue.reset();
 		finishError.value = "";
+		writeResume();
 		stage.value = "token";
 	};
 
 	const changeStudent = () => {
+		clearResume();
 		pin.value = "";
 		pinRequired.value = false;
 		error.value = "";
@@ -270,7 +305,8 @@
 		pin.value = "";
 	});
 
-	const doJoin = async () => {
+	// resumeToken: token sesi yang tersimpan sebelum halaman di-refresh.
+	const doJoin = async (resumeToken?: string) => {
 		loading.value = true;
 		error.value = "";
 		try {
@@ -279,7 +315,8 @@
 				token: token.value,
 				nisn: nisn.value.trim(),
 				pin: pin.value.trim() || undefined,
-				deviceToken
+				deviceToken,
+				sessionToken: resumeToken || undefined
 			});
 			if (res.status === 428) {
 				pinRequired.value = true;
@@ -307,10 +344,12 @@
 			doubtful.value = { ...(data.doubtful ?? {}) };
 
 			if (data.submittedAt) {
+				writeResume({ token: token.value });
 				stage.value = "done";
 				return;
 			}
 
+			writeResume({ token: token.value, sessionToken: data.sessionToken });
 			remaining.value = data.remainingSeconds;
 			stage.value = "exam";
 
@@ -350,6 +389,7 @@
 
 	const doLogout = async () => {
 		await postJson("/api/logout", { nisn: nisn.value, presenceToken: presenceToken.value }).catch(() => null);
+		clearResume();
 		answerQueue.reset();
 		nisn.value = "";
 		name.value = "";
@@ -460,6 +500,18 @@
 		for (const name of presenceEvents) window.addEventListener(name, onPresenceChange);
 		document.addEventListener("visibilitychange", onPresenceChange);
 		window.addEventListener("pagehide", reportAway);
+
+		const saved = readResume();
+		if (saved) {
+			nisn.value = saved.nisn;
+			name.value = saved.name;
+			presenceToken.value = saved.presenceToken;
+			if (saved.token && !token.value) token.value = saved.token;
+			stage.value = "token";
+			// Kembali ke ujian yang sedang dikerjakan. Bila gagal (mis. ujian sudah ditutup),
+			// siswa tetap di layar token dengan pesan kesalahannya.
+			if (saved.sessionToken && saved.token === token.value) void doJoin(saved.sessionToken);
+		}
 	});
 
 	onUnmounted(() => {
@@ -556,7 +608,7 @@
 				</div>
 			</template>
 
-			<form class="space-y-4" @submit.prevent="doJoin">
+			<form class="space-y-4" @submit.prevent="doJoin()">
 				<UFormField label="Token Ujian" required description="Diumumkan oleh pengawas di ruang ujian.">
 					<UInput
 						v-model="token"

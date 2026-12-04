@@ -36,6 +36,7 @@
 		randomizeOptions?: boolean
 		requirePin?: boolean
 		pgWeight?: number
+		nilaiEsai?: { min: number, max: number, awal: number } | null
 	}
 
 	const subjects = ref<Subject[]>([]);

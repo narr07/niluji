@@ -28,6 +28,7 @@
 		randomizeOptions?: boolean
 		requirePin?: boolean
 		pgWeight?: number
+		nilaiEsai?: { min: number, max: number, awal: number } | null
 	}
 
 	const props = defineProps<{
@@ -72,6 +73,9 @@
 		return letters.join("");
 	};
 
+	// Nilai esai bawaan ujian baru: 0 sampai 3, kolom nilai langsung terisi 2.
+	const NILAI_ESAI_BAWAAN = { min: 0, max: 3, awal: 2 } as const;
+
 	const emptyForm = () => ({
 		subject: undefined as { label: string, value: number } | undefined,
 		class: undefined as string | undefined,
@@ -86,7 +90,12 @@
 		randomizeEssay: true,
 		randomizeOptions: true,
 		requirePin: false,
-		pgWeight: 70
+		pgWeight: 70,
+		// Ujian lama belum punya rentang nilai esai; esainya dinilai sampai skor tiap soal.
+		pakaiNilaiEsai: true,
+		esaiMin: NILAI_ESAI_BAWAAN.min,
+		esaiMax: NILAI_ESAI_BAWAAN.max,
+		esaiAwal: NILAI_ESAI_BAWAAN.awal
 	});
 
 	const form = reactive(emptyForm());
@@ -130,6 +139,22 @@
 		{ immediate: true }
 	);
 
+	const nilaiEsaiError = computed(() => {
+		if (!form.pakaiNilaiEsai) return "";
+		const { esaiMin: min, esaiMax: max, esaiAwal: awal } = form;
+		if ([min, max, awal].some((v) => v === undefined || v === null || Number.isNaN(v))) return "Isi nilai minimal, maksimal, dan nilai awal esai.";
+		if (max <= min) return "Nilai maksimal harus lebih besar dari nilai minimal.";
+		if (awal < min || awal > max) return `Nilai awal harus di antara ${min} dan ${max}.`;
+		return "";
+	});
+
+	// Rentang yang berubah pada ujian yang sudah ada ikut menyesuaikan nilai esai yang sudah diberikan.
+	const rentangBerubah = computed(() => {
+		const lama = props.editingExam?.nilaiEsai;
+		if (!props.editingExam || !form.pakaiNilaiEsai) return false;
+		return !lama || lama.min !== form.esaiMin || lama.max !== form.esaiMax;
+	});
+
 	const pgWeightDescription = computed(() => {
 		const weight = form.pgWeight ?? 0;
 		if (weight >= 100) return "Nilai akhir hanya dari PG, esai tidak dihitung.";
@@ -167,7 +192,11 @@
 				randomizeEssay: exam.randomizeEssay,
 				randomizeOptions: exam.randomizeOptions ?? true,
 				requirePin: exam.requirePin ?? false,
-				pgWeight: exam.pgWeight ?? 70
+				pgWeight: exam.pgWeight ?? 70,
+				pakaiNilaiEsai: Boolean(exam.nilaiEsai),
+				esaiMin: exam.nilaiEsai?.min ?? NILAI_ESAI_BAWAAN.min,
+				esaiMax: exam.nilaiEsai?.max ?? NILAI_ESAI_BAWAAN.max,
+				esaiAwal: exam.nilaiEsai?.awal ?? NILAI_ESAI_BAWAAN.awal
 			});
 		},
 		{ immediate: true }
@@ -185,6 +214,11 @@
 			|| !form.endTime
 		) {
 			formError.value = "Kelas, mata pelajaran, jenis soal, tanggal, jam mulai, jam selesai, dan token wajib diisi.";
+			return;
+		}
+
+		if (nilaiEsaiError.value) {
+			formError.value = nilaiEsaiError.value;
 			return;
 		}
 
@@ -214,7 +248,8 @@
 				randomizeEssay: form.randomizeEssay,
 				randomizeOptions: form.randomizeOptions,
 				requirePin: form.requirePin,
-				pgWeight: form.pgWeight
+				pgWeight: form.pgWeight,
+				nilaiEsai: form.pakaiNilaiEsai ? { min: form.esaiMin, max: form.esaiMax, awal: form.esaiAwal } : null
 			};
 			if (props.editingExam) {
 				await invoke("update_exam", { id: props.editingExam.id, ...payload });
@@ -303,6 +338,55 @@
 				:max="100"
 				class="w-full" />
 		</UFormField>
+
+		<div class="sm:col-span-2 rounded-lg border border-default p-3 space-y-3">
+			<div class="flex items-start justify-between gap-3">
+				<div>
+					<p class="text-sm font-medium">
+						Nilai Esai
+					</p>
+					<p class="text-xs text-muted">
+						{{ form.pakaiNilaiEsai
+							? `Tiap soal esai dinilai ${form.esaiMin} sampai ${form.esaiMax}. Kolom nilai langsung terisi ${form.esaiAwal} untuk jawaban yang diisi siswa.`
+							: "Tiap soal esai dinilai sampai skor soalnya di Bank Soal (pengaturan ujian lama)." }}
+					</p>
+				</div>
+				<USwitch
+					v-if="editingExam && !editingExam.nilaiEsai"
+					v-model="form.pakaiNilaiEsai"
+					label="Atur rentang"
+					size="sm" />
+			</div>
+			<div v-if="form.pakaiNilaiEsai" class="grid grid-cols-3 gap-3">
+				<UFormField label="Minimal">
+					<UInputNumber
+						v-model="form.esaiMin"
+						:min="0"
+						:step="0.5"
+						class="w-full" />
+				</UFormField>
+				<UFormField label="Maksimal">
+					<UInputNumber
+						v-model="form.esaiMax"
+						:min="0"
+						:step="0.5"
+						class="w-full" />
+				</UFormField>
+				<UFormField label="Nilai awal">
+					<UInputNumber
+						v-model="form.esaiAwal"
+						:min="0"
+						:step="0.5"
+						class="w-full" />
+				</UFormField>
+			</div>
+			<p v-if="nilaiEsaiError" class="text-xs text-error">
+				{{ nilaiEsaiError }}
+			</p>
+			<p v-else-if="rentangBerubah" class="text-xs text-warning">
+				Nilai esai yang sudah diberikan di luar rentang baru akan disesuaikan ke batas terdekat.
+			</p>
+		</div>
 
 		<div class="sm:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-lg border border-default p-3 bg-elevated/40">
 			<label class="flex items-center gap-2 cursor-pointer">

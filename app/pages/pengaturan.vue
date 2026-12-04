@@ -8,7 +8,8 @@
 		{ label: "Data Kelas", icon: "lucide:layers", to: "/pengaturan/kelas" },
 		{ label: "Data Pelajaran", icon: "lucide:book-open", to: "/pengaturan/pelajaran" },
 		{ label: "Tarik Data Siswa", icon: "lucide:users", to: "/pengaturan/tarik-data-siswa" },
-		{ label: "Tarik Soal Online", icon: "lucide:cloud-download", to: "/pengaturan/tarik-soal-online" }
+		{ label: "Tarik Soal Online", icon: "lucide:cloud-download", to: "/pengaturan/tarik-soal-online" },
+		{ label: "Tarik Paket Sekolah", icon: "lucide:package", to: "/pengaturan/tarik-paket" }
 	]];
 </script>
 

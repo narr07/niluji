@@ -328,6 +328,19 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 	ensure_column(conn, "exams", "randomize_options", "INTEGER DEFAULT 1")?;
 	ensure_column(conn, "exams", "require_pin", "INTEGER DEFAULT 0")?;
 	ensure_column(conn, "exams", "pg_weight", "REAL DEFAULT 100.0")?;
+	// Rentang nilai esai per ujian. Kosong pada ujian lama: nilai maksimal tetap skor per soal.
+	// Gugus tiap sekolah, diatur admin paket sekolah. Hanya di komputer admin.
+	conn.execute(
+		"CREATE TABLE IF NOT EXISTS sekolah_gugus (
+			sekolah TEXT PRIMARY KEY COLLATE NOCASE,
+			kecamatan TEXT NOT NULL,
+			gugus TEXT NOT NULL
+		)",
+		[]
+	)?;
+	ensure_column(conn, "exams", "essay_min", "REAL")?;
+	ensure_column(conn, "exams", "essay_max", "REAL")?;
+	ensure_column(conn, "exams", "essay_default", "REAL")?;
 	conn.execute("UPDATE exams SET randomize_pg = COALESCE(randomize, 1) WHERE randomize_pg IS NULL", [])?;
 	conn.execute("UPDATE exams SET randomize_essay = COALESCE(randomize, 1) WHERE randomize_essay IS NULL", [])?;
 	conn.execute("UPDATE exams SET randomize_options = 1 WHERE randomize_options IS NULL", [])?;

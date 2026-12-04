@@ -19,7 +19,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const REPO_OWNER: &str = "narr07";
 pub const REPO_NAME: &str = "niluji-bank-soal";
 const BRANCH: &str = "main";
-const KATALOG_PATH: &str = "katalog.json";
+pub(crate) const KATALOG_PATH: &str = "katalog.json";
 const PAKET_FILE: &str = "soal.md";
 pub const SEMUA_GUGUS: &str = "semua-gugus";
 const KEYRING_SERVICE: &str = "niluji-bank-soal";
@@ -63,16 +63,19 @@ pub struct Katalog {
 	pub versi: u32,
 	pub diperbarui: u64,
 	pub kecamatan: Vec<Kecamatan>,
-	pub paket: Vec<PaketEntry>
+	pub paket: Vec<PaketEntry>,
+	// Paket lengkap satu sekolah dan kelas (siswa, soal, jadwal). Lihat paket_sekolah.rs.
+	#[serde(default)]
+	pub paket_sekolah: Vec<crate::paket_sekolah::PaketSekolahEntry>
 }
 
 impl Default for Katalog {
 	fn default() -> Self {
-		Katalog { versi: 1, diperbarui: 0, kecamatan: Vec::new(), paket: Vec::new() }
+		Katalog { versi: 1, diperbarui: 0, kecamatan: Vec::new(), paket: Vec::new(), paket_sekolah: Vec::new() }
 	}
 }
 
-fn now_secs() -> u64 {
+pub(crate) fn now_secs() -> u64 {
 	SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
 }
 
@@ -203,7 +206,7 @@ pub async fn save_token(token: &str) -> Result<(), String> {
 // GitHub API
 // ---------------------------------------------------------------------------------------------
 
-struct GitHub {
+pub(crate) struct GitHub {
 	token: String,
 	client: reqwest::Client
 }
@@ -213,7 +216,7 @@ impl GitHub {
 		GitHub { token, client: reqwest::Client::new() }
 	}
 
-	fn from_store() -> Result<Self, String> {
+	pub(crate) fn from_store() -> Result<Self, String> {
 		stored_token()
 			.map(GitHub::new)
 			.ok_or_else(|| "Token pembuat soal belum disimpan. Isi dulu di bagian Akses pembuat soal.".to_string())
@@ -265,7 +268,7 @@ impl GitHub {
 		self.send(request).await?.ok_or_else(|| format!("Tidak ditemukan di GitHub: {path}"))
 	}
 
-	async fn read_katalog(&self) -> Result<Katalog, String> {
+	pub(crate) async fn read_katalog(&self) -> Result<Katalog, String> {
 		let Some(file) = self.get_optional(&format!("/repos/{REPO_OWNER}/{REPO_NAME}/contents/{KATALOG_PATH}?ref={BRANCH}")).await? else {
 			return Ok(Katalog::default());
 		};
@@ -281,9 +284,10 @@ impl GitHub {
 		blob["sha"].as_str().map(String::from).ok_or_else(|| "GitHub tidak mengembalikan sha blob.".to_string())
 	}
 
-	// Satu commit berisi semua file baru, dan menghapus file lama di folder `replace_folder`
-	// yang tidak ikut terkirim (misalnya gambar dari versi paket sebelumnya).
-	async fn commit(&self, files: Vec<(String, Vec<u8>)>, replace_folder: Option<&str>, message: &str) -> Result<String, String> {
+	// Satu commit berisi semua file baru, dan menghapus file lama di folder `replace_folders`
+	// yang tidak ikut terkirim (misalnya gambar dari versi paket sebelumnya). File yang isinya
+	// sama (mis. soal yang sama untuk banyak sekolah) hanya diunggah sekali.
+	pub(crate) async fn commit(&self, files: Vec<(String, Vec<u8>)>, replace_folders: &[&str], message: &str) -> Result<String, String> {
 		let repo = format!("/repos/{REPO_OWNER}/{REPO_NAME}");
 		let reference = self
 			.get_optional(&format!("{repo}/git/ref/heads/{BRANCH}"))
@@ -294,16 +298,24 @@ impl GitHub {
 		let base_tree = head_commit["tree"]["sha"].as_str().ok_or("Tree GitHub tidak terbaca.")?.to_string();
 
 		let mut entries = Vec::new();
+		let mut uploaded: std::collections::HashMap<&[u8], String> = std::collections::HashMap::new();
 		for (path, bytes) in &files {
-			let sha = self.create_blob(bytes).await?;
+			let sha = match uploaded.get(bytes.as_slice()) {
+				Some(sha) => sha.clone(),
+				None => {
+					let sha = self.create_blob(bytes).await?;
+					uploaded.insert(bytes.as_slice(), sha.clone());
+					sha
+				}
+			};
 			entries.push(json!({ "path": path, "mode": "100644", "type": "blob", "sha": sha }));
 		}
-		if let Some(folder) = replace_folder {
+		if !replace_folders.is_empty() {
 			let tree = self.get(&format!("{repo}/git/trees/{base_tree}?recursive=1")).await?;
-			let prefix = format!("{folder}/");
+			let prefixes: Vec<String> = replace_folders.iter().map(|f| format!("{f}/")).collect();
 			for item in tree["tree"].as_array().into_iter().flatten() {
 				let (Some(path), Some("blob")) = (item["path"].as_str(), item["type"].as_str()) else { continue };
-				if path.starts_with(&prefix) && !files.iter().any(|(p, _)| p == path) {
+				if prefixes.iter().any(|p| path.starts_with(p)) && !files.iter().any(|(p, _)| p == path) {
 					entries.push(json!({ "path": path, "mode": "100644", "type": "blob", "sha": Value::Null }));
 				}
 			}
@@ -421,7 +433,7 @@ pub async fn simpan_wilayah(kecamatan: &str, gugus: &[String]) -> Result<Katalog
 	let mut katalog = gh.read_katalog().await?;
 	let wilayah = set_wilayah(&mut katalog, kecamatan, gugus)?;
 	let json = serde_json::to_vec_pretty(&katalog).map_err(|e| e.to_string())?;
-	gh.commit(vec![(KATALOG_PATH.to_string(), json)], None, &format!("Perbarui daftar gugus {}", wilayah.nama)).await?;
+	gh.commit(vec![(KATALOG_PATH.to_string(), json)], &[], &format!("Perbarui daftar gugus {}", wilayah.nama)).await?;
 	Ok(katalog)
 }
 
@@ -439,7 +451,7 @@ pub async fn publikasikan(db: &Db, uploads_dir: &Path, req: &PublishRequest) -> 
 	files.push((KATALOG_PATH.to_string(), serde_json::to_vec_pretty(&katalog).map_err(|e| e.to_string())?));
 	let file = files.len();
 	let message = format!("Publikasikan {} kelas {} {} untuk {}", req.judul.trim(), req.kelas.trim(), plan.mapel_nama, tujuan);
-	let commit = gh.commit(files, Some(&plan.folder), &message).await?;
+	let commit = gh.commit(files, &[plan.folder.as_str()], &message).await?;
 	Ok(PublishResult { folder: plan.folder, file, menggantikan, commit })
 }
 
@@ -452,7 +464,7 @@ pub async fn hapus_paket(folder: &str) -> Result<Katalog, String> {
 	let asal = gugus_nama(&katalog, &entry.kecamatan, &entry.gugus);
 	let json = serde_json::to_vec_pretty(&katalog).map_err(|e| e.to_string())?;
 	let message = format!("Hapus {} kelas {} {} dari {}", entry.jenis, entry.kelas, entry.mapel_nama, asal);
-	gh.commit(vec![(KATALOG_PATH.to_string(), json)], Some(&entry.folder), &message).await?;
+	gh.commit(vec![(KATALOG_PATH.to_string(), json)], &[entry.folder.as_str()], &message).await?;
 	Ok(katalog)
 }
 

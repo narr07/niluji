@@ -22,6 +22,7 @@
 		randomizeOptions?: boolean
 		requirePin?: boolean
 		pgWeight?: number
+		nilaiEsai?: { min: number, max: number, awal: number } | null
 	}
 
 	const props = defineProps<{
@@ -146,7 +147,7 @@
 							Durasi &amp; Bobot PG
 						</p>
 						<p class="font-medium text-highlighted">
-							{{ row.original.duration }} menit · PG {{ row.original.pgWeight ?? 100 }}%
+							{{ row.original.duration }} menit · PG {{ row.original.pgWeight ?? 100 }}%<template v-if="row.original.nilaiEsai"> · Esai {{ row.original.nilaiEsai.min }}–{{ row.original.nilaiEsai.max }}</template>
 						</p>
 					</div>
 				</div>

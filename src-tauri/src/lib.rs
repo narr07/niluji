@@ -13,6 +13,7 @@ mod exams;
 mod export;
 mod import;
 mod kelas;
+mod paket_sekolah;
 mod rate_limit;
 mod server;
 mod settings;
@@ -123,6 +124,7 @@ async fn create_exam(
 	randomize_options: Option<bool>,
 	require_pin: Option<bool>,
 	pg_weight: Option<f64>,
+	nilai_esai: Option<exams::NilaiEsai>,
 	db: tauri::State<'_, db::Db>
 ) -> Result<i64, String> {
 	exams::create_exam(
@@ -139,7 +141,8 @@ async fn create_exam(
 		randomize_essay,
 		randomize_options,
 		require_pin,
-		pg_weight
+		pg_weight,
+		nilai_esai
 	)
 }
 
@@ -165,6 +168,7 @@ async fn update_exam(
 	randomize_options: Option<bool>,
 	require_pin: Option<bool>,
 	pg_weight: Option<f64>,
+	nilai_esai: Option<exams::NilaiEsai>,
 	db: tauri::State<'_, db::Db>
 ) -> Result<(), String> {
 	exams::update_exam(
@@ -182,7 +186,8 @@ async fn update_exam(
 		randomize_essay,
 		randomize_options,
 		require_pin,
-		pg_weight
+		pg_weight,
+		nilai_esai
 	)
 }
 
@@ -326,6 +331,77 @@ async fn bank_soal_publikasikan(
 #[tauri::command]
 async fn bank_soal_hapus_paket(folder: String) -> Result<bank_soal::Katalog, String> {
 	bank_soal::hapus_paket(&folder).await
+}
+
+// ---------- Paket sekolah: siswa + soal + jadwal (lihat paket_sekolah.rs) ----------
+
+#[tauri::command]
+async fn paket_sekolah_rencana(
+	csv_url: String,
+	reqs: Vec<paket_sekolah::PaketSekolahRequest>,
+	db: tauri::State<'_, db::Db>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<Vec<paket_sekolah::RencanaPaketSekolah>, String> {
+	paket_sekolah::rencana_banyak(&db, &uploads_dir.0, &csv_url, &reqs).await
+}
+
+#[tauri::command]
+async fn paket_sekolah_publikasikan(
+	csv_url: String,
+	reqs: Vec<paket_sekolah::PaketSekolahRequest>,
+	db: tauri::State<'_, db::Db>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<paket_sekolah::HasilPublikasiPaket, String> {
+	paket_sekolah::publikasikan_banyak(&db, &uploads_dir.0, &csv_url, &reqs).await
+}
+
+#[tauri::command]
+async fn paket_sekolah_daftar_sekolah(db: tauri::State<'_, db::Db>) -> Result<Vec<paket_sekolah::SekolahGugus>, String> {
+	paket_sekolah::daftar_sekolah_gugus(&db)
+}
+
+#[tauri::command]
+async fn paket_sekolah_simpan_sekolah(daftar: Vec<paket_sekolah::SekolahGugus>, db: tauri::State<'_, db::Db>) -> Result<(), String> {
+	paket_sekolah::simpan_sekolah_gugus(&db, &daftar)
+}
+
+#[tauri::command]
+async fn paket_sekolah_hapus(folder: String) -> Result<bank_soal::Katalog, String> {
+	paket_sekolah::hapus(&folder).await
+}
+
+#[tauri::command]
+async fn paket_sekolah_lihat_siswa(
+	csv_url: String,
+	sekolah: String,
+	kelas: String,
+	db: tauri::State<'_, db::Db>
+) -> Result<Vec<paket_sekolah::SiswaPaket>, String> {
+	paket_sekolah::lihat_siswa(&db, &csv_url, &sekolah, &kelas).await
+}
+
+#[tauri::command]
+async fn paket_sekolah_simpan_siswa(
+	csv_url: String,
+	sekolah: String,
+	kelas: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>
+) -> Result<usize, String> {
+	backup::backup_before_change(&db, &data_dir.0)?;
+	paket_sekolah::simpan_siswa(&db, &csv_url, &sekolah, &kelas).await
+}
+
+#[tauri::command]
+async fn paket_sekolah_siapkan_soal(
+	subject_id: i64,
+	kelas: String,
+	jenis: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>
+) -> Result<paket_sekolah::GantiSoal, String> {
+	backup::backup_before_change(&db, &data_dir.0)?;
+	paket_sekolah::siapkan_ganti_soal(&db, subject_id, &kelas, &jenis)
 }
 
 #[tauri::command]
@@ -725,6 +801,14 @@ pub fn run() {
 			bank_soal_hapus_paket,
 			bank_soal_pilihan_sekolah,
 			bank_soal_simpan_pilihan,
+			paket_sekolah_rencana,
+			paket_sekolah_publikasikan,
+			paket_sekolah_hapus,
+			paket_sekolah_lihat_siswa,
+			paket_sekolah_simpan_siswa,
+			paket_sekolah_daftar_sekolah,
+			paket_sekolah_simpan_sekolah,
+			paket_sekolah_siapkan_soal,
 			regenerate_student_pins,
 			count_legacy_student_pins,
 			list_schools,

@@ -189,6 +189,38 @@ async fn fetch_csv(csv_url: &str) -> Result<Vec<TarikSiswaRow>, String> {
 		.collect()
 }
 
+// Satu baris Google Sheet data siswa dengan kelas yang sudah dicocokkan ke Data Kelas. Dipakai
+// paket sekolah: admin menerbitkan siswa langsung dari sheet tanpa menariknya ke database dulu.
+#[derive(Debug, Clone)]
+pub(crate) struct SiswaSumber {
+	pub nisn: String,
+	pub name: String,
+	// Kosong bila tulisan kelas di sheet tidak cocok dengan Data Kelas.
+	pub class: Option<String>,
+	pub rombel: Option<String>,
+	pub school: String
+}
+
+// `tambahan_kelas`: kelas yang dianggap terdaftar walau belum ada di Data Kelas.
+pub(crate) async fn baca_sumber_siswa(db: &Db, csv_url: &str, tambahan_kelas: &[String]) -> Result<Vec<SiswaSumber>, String> {
+	let rows = fetch_csv(csv_url).await?;
+	let mut registered = registered_classes(&db.lock().unwrap())?;
+	registered.extend(tambahan_kelas.iter().filter(|k| !k.trim().is_empty()).cloned());
+	Ok(rows
+		.into_iter()
+		.map(|r| {
+			let matched = match_class(&r.class, &registered);
+			SiswaSumber {
+				nisn: r.nisn.trim().to_string(),
+				name: r.name.trim().to_string(),
+				class: matched.class,
+				rombel: matched.rombel,
+				school: r.school.trim().to_string()
+			}
+		})
+		.collect())
+}
+
 // Status satu siswa di pratinjau "Tarik Data Siswa", dibandingkan dengan database lokal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
