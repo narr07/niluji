@@ -308,6 +308,8 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 	ensure_column(conn, "exam_sessions", "leave_count", "INTEGER DEFAULT 0")?;
 	ensure_column(conn, "exam_sessions", "away_since", "INTEGER")?;
 	ensure_column(conn, "exam_sessions", "last_seen_at", "INTEGER")?;
+	// Soal yang terakhir dibuka siswa, untuk Pantau Langsung di aplikasi pengawas.
+	ensure_column(conn, "exam_sessions", "current_question_id", "INTEGER")?;
 	// Teacher-assigned points for one essay answer; never rolled into the automatic PG score.
 	ensure_column(conn, "exam_answers", "essay_score", "REAL")?;
 	// Flag "ragu-ragu" (doubtful/bookmarked) set by the student while taking the exam.

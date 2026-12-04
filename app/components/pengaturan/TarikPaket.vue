@@ -2,12 +2,17 @@
 	import type { Katalog } from "~/composables/useBankSoalGugus";
 	import type { HasilTarik, PaketSekolahEntry, PaketTerbuka } from "~/composables/usePaketSekolah";
 	import { invoke } from "@tauri-apps/api/core";
+	import { open as openUrl } from "@tauri-apps/plugin-shell";
 	import { fetchKatalog } from "~/composables/useBankSoalGugus";
 	import { bukaPaketSekolah, tarikPaketSekolah } from "~/composables/usePaketSekolah";
 
 	// Guru menarik satu paket dari admin: siswa (dari Google Sheet), soal per mapel, dan jadwal ujian
 	// sekaligus. Guru wajib mengetik NPSN sekolahnya, dan NPSN itu harus sama dengan NPSN di
 	// Data Sekolah aplikasi ini.
+
+	// Paket sekolah disiapkan admin; sekolah yang ingin memakainya menghubungi kontak ini.
+	const KONTAK_PAKET = "dinar@permadi.dev";
+	const emailKontak = () => openUrl(`mailto:${KONTAK_PAKET}?subject=${encodeURIComponent("Paket Sekolah NILUJI")}`);
 
 	const toast = useToast();
 	const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -154,6 +159,14 @@
 			title="Tarik Paket Sekolah"
 			description="Ambil siswa, soal per mata pelajaran, dan jadwal ujian yang sudah disiapkan admin, sekali jalan. Butuh internet hanya saat menarik."
 			icon="i-lucide-package">
+			<UAlert
+				color="neutral"
+				variant="subtle"
+				icon="lucide:mail"
+				class="mb-4"
+				title="Ingin mengimpor paket sekolah?"
+				:description="`Paket soal dan jadwal ujian disiapkan oleh admin. Untuk mengimpor paket ke sekolah Anda, hubungi ${KONTAK_PAKET}.`"
+				:actions="[{ label: 'Kirim email', icon: 'lucide:mail', color: 'neutral', variant: 'outline', onClick: emailKontak }]" />
 			<div v-if="loading" class="py-6 text-center text-muted">
 				Memuat daftar paket...
 			</div>

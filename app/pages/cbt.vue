@@ -11,6 +11,8 @@
 		sessionId: number
 		sessionToken: string
 		examTitle: string
+		subjectName: string
+		jenis: string | null
 		durationSeconds: number
 		startedAt: number
 		remainingSeconds: number
@@ -50,6 +52,10 @@
 	const finishMessage = ref("");
 	const finishError = ref("");
 	const examTitle = ref("");
+	// Judul layar awal: jenis ujian hari ini dari server (kosong bila tidak ada atau beragam).
+	const jenisUjian = ref("");
+	// Judul di atas soal: nama mata pelajaran ujian yang sedang dikerjakan.
+	const subjectName = ref("");
 	const questions = ref<QuestionView[]>([]);
 	const answers = ref<Record<number, string>>({});
 	const doubtful = ref<Record<number, boolean>>({});
@@ -167,6 +173,22 @@
 				body: JSON.stringify(body),
 				signal: controller.signal
 			});
+		} finally {
+			clearTimeout(timeout);
+		}
+	};
+
+	// Gagal memuat cukup memakai judul umum, jadi kesalahan di sini tidak ditampilkan.
+	const loadInfo = async () => {
+		const controller = new AbortController();
+		const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+		try {
+			const res = await fetch("/api/info", { signal: controller.signal });
+			if (!res.ok) return;
+			const data = await res.json() as { jenis: string | null };
+			jenisUjian.value = data.jenis?.trim() ?? "";
+		} catch {
+			// Server lama tanpa /api/info atau jaringan terputus.
 		} finally {
 			clearTimeout(timeout);
 		}
@@ -338,6 +360,8 @@
 			sessionId.value = data.sessionId;
 			sessionToken.value = data.sessionToken;
 			examTitle.value = data.examTitle;
+			subjectName.value = data.subjectName || data.examTitle;
+			if (data.jenis) jenisUjian.value = data.jenis;
 			questions.value = data.questions;
 			pgSubmittedAt.value = data.pgSubmittedAt;
 			answers.value = { ...data.answers };
@@ -453,7 +477,8 @@
 		fetch("/api/exam/presence", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ sessionId: sessionId.value, sessionToken: sessionToken.value, event }),
+			// soalId: soal yang sedang dibuka, supaya pengawas bisa memantau dari aplikasi.
+			body: JSON.stringify({ sessionId: sessionId.value, sessionToken: sessionToken.value, event, soalId: currentQuestion.value?.id }),
 			keepalive: true
 		}).catch(() => {
 			// Jaringan putus: sinyal yang berhenti sudah cukup menandai perangkat terputus.
@@ -489,6 +514,13 @@
 		heartbeat = setInterval(() => !isAway() && sendPresence("aktif"), HEARTBEAT_MS);
 	});
 
+	// Pindah soal langsung dilaporkan (sedikit ditunda supaya klik cepat tidak mengirim banyak laporan).
+	let pindahSoalTimer: ReturnType<typeof setTimeout> | undefined;
+	watch(() => currentQuestion.value?.id, () => {
+		clearTimeout(pindahSoalTimer);
+		pindahSoalTimer = setTimeout(() => !isAway() && sendPresence("aktif"), 700);
+	});
+
 	const presenceEvents = ["blur", "focus"] as const;
 
 	onMounted(() => {
@@ -496,6 +528,7 @@
 		if (typeof qToken === "string" && qToken.trim()) {
 			token.value = qToken.trim().toUpperCase();
 		}
+		void loadInfo();
 		window.addEventListener("keydown", onKeydown);
 		for (const name of presenceEvents) window.addEventListener(name, onPresenceChange);
 		document.addEventListener("visibilitychange", onPresenceChange);
@@ -521,6 +554,7 @@
 		answerQueue.reset();
 		if (typeof window !== "undefined") {
 			window.removeEventListener("keydown", onKeydown);
+			clearTimeout(pindahSoalTimer);
 			for (const name of presenceEvents) window.removeEventListener(name, onPresenceChange);
 			document.removeEventListener("visibilitychange", onPresenceChange);
 			window.removeEventListener("pagehide", reportAway);
@@ -539,7 +573,15 @@
 					<div class="inline-flex items-center justify-center size-11 rounded-xl bg-primary/10 text-primary mb-1">
 						<UIcon name="lucide:graduation-cap" class="size-6" />
 					</div>
-					<h1 class="text-xl font-bold text-highlighted">
+					<template v-if="jenisUjian">
+						<p class="text-xs text-muted uppercase tracking-wider">
+							Portal Ujian Siswa
+						</p>
+						<h1 class="text-xl font-bold text-highlighted text-balance break-words">
+							{{ jenisUjian }}
+						</h1>
+					</template>
+					<h1 v-else class="text-xl font-bold text-highlighted">
 						Portal Ujian Siswa
 					</h1>
 					<p class="text-xs text-muted">
@@ -701,84 +743,38 @@
 
 		<!-- Exam -->
 		<div v-else-if="stage === 'exam'" class="w-full max-w-5xl space-y-4">
-			<UCard class="sticky top-2 z-20 shadow-sm border border-default">
-				<div class="flex items-center justify-between flex-wrap gap-3">
+			<!-- Kepala ujian dibuat ringkas supaya siswa fokus ke soal: mapel, nama, status simpan
+			     (ikon saja bila aman), dan waktu. Ukuran teks dan cara tampil soal ada di tombol pengaturan. -->
+			<UCard class="sticky top-2 z-20 shadow-sm border border-default" :ui="{ body: 'p-3 sm:p-4' }">
+				<div class="flex items-center justify-between gap-3">
 					<div class="min-w-0">
-						<h1 class="font-bold text-highlighted truncate">
-							{{ examTitle }}
+						<h1 class="font-bold text-highlighted truncate" :title="examTitle">
+							{{ subjectName || examTitle }}
 						</h1>
-						<div class="flex items-center flex-wrap gap-2 mt-0.5 text-xs text-muted">
-							<span>{{ name }}</span>
-							<span>·</span>
-							<span class="uppercase font-medium text-default">
-								Sesi {{ pgSubmittedAt ? "Esai" : "Pilihan Ganda" }}
-							</span>
-							<span>·</span>
+						<p class="flex items-center gap-1.5 mt-0.5 text-xs text-muted min-w-0">
+							<span class="truncate">{{ name }}</span>
 							<span
 								v-if="hasErrorSaves"
-								class="inline-flex items-center gap-1 text-error font-medium">
+								class="inline-flex items-center gap-1 text-error font-medium shrink-0">
 								<UIcon name="lucide:wifi-off" class="size-3.5" />
 								Mencoba simpan ulang...
 							</span>
 							<span
 								v-else-if="hasPendingSaves"
-								class="inline-flex items-center gap-1 text-warning font-medium">
+								class="inline-flex items-center gap-1 text-warning shrink-0">
 								<UIcon name="lucide:loader-circle" class="size-3.5 animate-spin" />
 								Menyimpan...
 							</span>
-							<span
+							<UIcon
 								v-else
-								class="inline-flex items-center gap-1 text-success font-medium">
-								<UIcon name="lucide:check-circle-2" class="size-3.5" />
-								Tersimpan
-							</span>
-						</div>
+								name="lucide:check-circle-2"
+								class="size-3.5 text-success shrink-0"
+								title="Semua jawaban tersimpan"
+								aria-label="Semua jawaban tersimpan" />
+						</p>
 					</div>
 
-					<div class="flex items-center flex-wrap gap-2">
-						<!-- Font size switcher -->
-						<div class="inline-flex items-center rounded-md border border-default p-0.5 bg-elevated/50" role="group" aria-label="Ukuran teks soal">
-							<button
-								type="button"
-								class="px-2 py-1 text-xs rounded transition-colors min-h-8"
-								:class="fontScale === 'sm' ? 'bg-default text-highlighted font-semibold shadow-xs' : 'text-muted hover:text-default'"
-								title="Teks kecil"
-								@click="fontScale = 'sm'">
-								A-
-							</button>
-							<button
-								type="button"
-								class="px-2 py-1 text-xs rounded transition-colors min-h-8"
-								:class="fontScale === 'base' ? 'bg-default text-highlighted font-semibold shadow-xs' : 'text-muted hover:text-default'"
-								title="Teks normal"
-								@click="fontScale = 'base'">
-								A
-							</button>
-							<button
-								type="button"
-								class="px-2 py-1 text-xs rounded transition-colors min-h-8"
-								:class="fontScale === 'lg' ? 'bg-default text-highlighted font-semibold shadow-xs' : 'text-muted hover:text-default'"
-								title="Teks besar"
-								@click="fontScale = 'lg'">
-								A+
-							</button>
-						</div>
-
-						<UButton
-							size="sm"
-							:variant="viewMode === 'satu' ? 'solid' : 'outline'"
-							color="neutral"
-							@click="viewMode = 'satu'">
-							1 Soal
-						</UButton>
-						<UButton
-							size="sm"
-							:variant="viewMode === 'scroll' ? 'solid' : 'outline'"
-							color="neutral"
-							@click="viewMode = 'scroll'">
-							Semua
-						</UButton>
-
+					<div class="flex items-center gap-1.5 shrink-0">
 						<UBadge
 							:color="remaining <= 300 ? 'error' : 'primary'"
 							size="lg"
@@ -787,6 +783,61 @@
 							<UIcon name="lucide:timer" class="size-4 mr-1" />
 							{{ formatTime(remaining) }}
 						</UBadge>
+						<UPopover :content="{ align: 'end' }">
+							<UButton
+								icon="i-lucide-settings"
+								color="neutral"
+								variant="ghost"
+								class="min-h-9"
+								aria-label="Pengaturan tampilan" />
+							<template #content>
+								<div class="p-3 space-y-3 w-60 text-sm">
+									<div class="space-y-1.5">
+										<p class="text-xs font-medium text-muted">
+											Ukuran teks
+										</p>
+										<UFieldGroup class="w-full">
+											<UButton
+												v-for="u in ([['sm', 'Kecil'], ['base', 'Normal'], ['lg', 'Besar']] as const)"
+												:key="u[0]"
+												:variant="fontScale === u[0] ? 'solid' : 'outline'"
+												color="neutral"
+												size="sm"
+												class="flex-1 justify-center"
+												@click="fontScale = u[0]">
+												{{ u[1] }}
+											</UButton>
+										</UFieldGroup>
+									</div>
+									<div class="space-y-1.5">
+										<p class="text-xs font-medium text-muted">
+											Tampilan soal
+										</p>
+										<UFieldGroup class="w-full">
+											<UButton
+												:variant="viewMode === 'satu' ? 'solid' : 'outline'"
+												color="neutral"
+												size="sm"
+												class="flex-1 justify-center"
+												@click="viewMode = 'satu'">
+												Satu per satu
+											</UButton>
+											<UButton
+												:variant="viewMode === 'scroll' ? 'solid' : 'outline'"
+												color="neutral"
+												size="sm"
+												class="flex-1 justify-center"
+												@click="viewMode = 'scroll'">
+												Semua
+											</UButton>
+										</UFieldGroup>
+									</div>
+									<p class="hidden md:block text-xs text-muted border-t border-default pt-2">
+										Pintasan papan ketik: A-D pilih jawaban, R ragu-ragu, panah kiri/kanan pindah soal.
+									</p>
+								</div>
+							</template>
+						</UPopover>
 					</div>
 				</div>
 			</UCard>
@@ -798,7 +849,7 @@
 						<div class="flex items-center justify-between gap-2">
 							<div class="flex items-center gap-2">
 								<UBadge color="primary" variant="subtle" size="md">
-									Soal {{ currentIndex + 1 }} / {{ currentQuestions.length }}
+									{{ pgSubmittedAt ? "Esai" : "Soal" }} {{ currentIndex + 1 }} / {{ currentQuestions.length }}
 								</UBadge>
 								<UBadge
 									v-if="isDoubtful(currentQuestion)"
@@ -809,9 +860,6 @@
 									Ragu-ragu
 								</UBadge>
 							</div>
-							<span class="text-xs text-muted hidden sm:inline">
-								Pintasan: A-D pilih, R ragu-ragu, Panah kiri/kanan pindah
-							</span>
 						</div>
 					</template>
 
@@ -905,8 +953,9 @@
 					</div>
 				</UCard>
 
-				<!-- Desktop Question Navigator -->
-				<UCard class="w-full lg:w-64 shrink-0 border border-default">
+				<!-- Daftar nomor: di layar lebar di samping soal. Di HP disembunyikan karena tombol nomor
+				     di bilah bawah sudah membukanya, supaya layar HP hanya berisi soal. -->
+				<UCard class="hidden md:block w-full lg:w-64 shrink-0 border border-default">
 					<template #header>
 						<div class="flex items-center justify-between">
 							<span class="text-sm font-semibold text-highlighted">Daftar Nomor Soal</span>

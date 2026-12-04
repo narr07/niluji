@@ -34,12 +34,12 @@ pub fn is_final_rejection(message: &str) -> bool {
 	[ERR_SESSION, ERR_SUBMITTED, ERR_TIME_UP, ERR_PG_LOCKED, ERR_QUESTION, ERR_OPTION, ERR_ANSWER_TOO_LONG].contains(&message)
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
 	SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64
 }
 
 // Deterministic hash for shuffling options per (session_id, question_id, option_key)
-fn shuffle_weight(session_id: i64, question_id: i64, key: &str) -> u64 {
+pub(crate) fn shuffle_weight(session_id: i64, question_id: i64, key: &str) -> u64 {
 	let mut h = (session_id as u64)
 		.wrapping_mul(0x9E37_79B9_7F4A_7C15)
 		.wrapping_add((question_id as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
@@ -79,6 +79,9 @@ pub struct JoinResponse {
 	pub session_id: i64,
 	pub session_token: String,
 	pub exam_title: String,
+	/// Nama mata pelajaran, ditampilkan sebagai judul ujian di halaman siswa.
+	pub subject_name: String,
+	pub jenis: Option<String>,
 	pub duration_seconds: i64,
 	pub remaining_seconds: i64,
 	pub started_at: i64,
@@ -94,6 +97,7 @@ struct ExamRow {
 	id: i64,
 	title: String,
 	subject_id: i64,
+	subject_name: Option<String>,
 	class: Option<String>,
 	jenis: Option<String>,
 	duration: i64,
@@ -187,7 +191,8 @@ fn load_snapshot(conn: &Connection, session_id: i64) -> Result<Vec<SnapshotQuest
 fn find_exam(conn: &Connection, token: &str) -> Result<ExamRow, String> {
 	conn.query_row(
 		"SELECT id, title, subject_id, class, jenis, duration, scheduled_at, window_end,
-		        randomize_pg, randomize_essay, randomize_options, require_pin
+		        randomize_pg, randomize_essay, randomize_options, require_pin,
+		        (SELECT name FROM subjects WHERE subjects.id = exams.subject_id)
 		 FROM exams WHERE token = ?1 COLLATE NOCASE",
 		params![token.trim()],
 		|r| {
@@ -195,6 +200,7 @@ fn find_exam(conn: &Connection, token: &str) -> Result<ExamRow, String> {
 				id: r.get(0)?,
 				title: r.get(1)?,
 				subject_id: r.get(2)?,
+				subject_name: r.get(12)?,
 				class: r.get(3)?,
 				jenis: r.get(4)?,
 				duration: r.get(5)?,
@@ -335,6 +341,34 @@ pub fn join(
 	join_resuming(db, token, nisn, pin, device_token, None)
 }
 
+/// Batas ke depan untuk ujian yang dianggap "hari ini" di layar awal siswa.
+const ACTIVE_JENIS_AHEAD_SECS: i64 = 12 * 3600;
+
+/// Jenis ujian yang sedang berlangsung atau akan dimulai dalam 12 jam, untuk judul layar awal siswa.
+/// Hanya dikembalikan bila semua ujian itu jenisnya sama; bila beragam atau tidak ada, `None`
+/// supaya halaman siswa tetap memakai judul umum dan tidak menyesatkan siswa kelas lain.
+pub fn active_jenis(db: &Db, now: i64) -> Result<Option<String>, String> {
+	let conn = db.lock().unwrap();
+	let mut stmt = conn
+		.prepare(
+			"SELECT DISTINCT TRIM(jenis) FROM exams
+			 WHERE TRIM(COALESCE(jenis, '')) <> ''
+			   AND scheduled_at IS NOT NULL AND scheduled_at <= ?1
+			   AND (window_end IS NULL OR window_end >= ?2)
+			 LIMIT 2"
+		)
+		.map_err(|e| e.to_string())?;
+	let jenis = stmt
+		.query_map(params![now + ACTIVE_JENIS_AHEAD_SECS, now], |r| r.get::<_, String>(0))
+		.map_err(|e| e.to_string())?
+		.collect::<Result<Vec<_>, _>>()
+		.map_err(|e| e.to_string())?;
+	Ok(match jenis.as_slice() {
+		[only] => Some(only.clone()),
+		_ => None
+	})
+}
+
 // Token sesi lama hanya berlaku untuk sesi yang belum dikumpulkan milik siswa ini di ujian ini.
 fn holds_session(conn: &Connection, exam_id: i64, nisn: &str, session_token: Option<&str>) -> Result<bool, String> {
 	let Some(given) = session_token.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -397,6 +431,8 @@ pub fn join_resuming(
 
 	let existing = find_session(&conn, exam.id, nisn)?;
 	let duration_for = |extra: i64| (exam.duration + extra) * 60;
+	let subject_name = non_blank(&exam.subject_name).map_or_else(|| exam.title.clone(), str::to_string);
+	let jenis = non_blank(&exam.jenis).map(str::to_string);
 
 	// Sesi yang sudah selesai hanya memberi tahu statusnya. Soal, jawaban, nilai, dan token
 	// perangkat tidak dikirim lagi ke siapa pun yang sekadar mengetahui NISN dan nama.
@@ -405,6 +441,8 @@ pub fn join_resuming(
 			session_id: done.id,
 			session_token: String::new(),
 			exam_title: exam.title.clone(),
+			subject_name,
+			jenis,
 			duration_seconds: duration_for(done.extra_minutes),
 			remaining_seconds: 0,
 			started_at: done.started_at,
@@ -458,6 +496,8 @@ pub fn join_resuming(
 		session_id: session.id,
 		session_token: session.session_token.unwrap_or_default(),
 		exam_title: exam.title,
+		subject_name,
+		jenis,
 		duration_seconds,
 		remaining_seconds: (duration_seconds - elapsed).max(0),
 		started_at: session.started_at,
@@ -488,7 +528,14 @@ const MAX_PRESENCE_EVENTS: i64 = 500;
 // Halaman ujian siswa melaporkan "keluar" (pindah tab/aplikasi, layar dikunci), "kembali", dan
 // "aktif" (sinyal berkala selama halaman terlihat). Hanya dicatat untuk pengawas, tidak mengunci
 // siswa. Setelah ujian dikumpulkan, laporan diabaikan.
+#[cfg(test)]
 pub fn presence(db: &Db, session_id: i64, session_token: &str, event: &str) -> Result<(), String> {
+	presence_at(db, session_id, session_token, event, None)
+}
+
+// Sama seperti presence, ditambah soal yang sedang dibuka siswa (untuk Pantau Langsung). Soal yang
+// bukan milik sesi ini diabaikan, jadi halaman yang iseng tidak bisa menulis sembarang nilai.
+pub fn presence_at(db: &Db, session_id: i64, session_token: &str, event: &str, soal_id: Option<i64>) -> Result<(), String> {
 	let conn = db.lock().unwrap();
 	authorize(&conn, session_id, session_token)?;
 	let (submitted_at, away_since): (Option<i64>, Option<i64>) = conn
@@ -527,6 +574,14 @@ pub fn presence(db: &Db, session_id: i64, session_token: &str, event: &str) -> R
 		"kembali" | "aktif" => {
 			conn.execute("UPDATE exam_sessions SET away_since = NULL, last_seen_at = ?1 WHERE id = ?2", params![now, session_id])
 				.map_err(|e| e.to_string())?;
+			if let Some(soal) = soal_id {
+				conn.execute(
+					"UPDATE exam_sessions SET current_question_id = ?1
+					 WHERE id = ?2 AND EXISTS (SELECT 1 FROM exam_session_questions WHERE session_id = ?2 AND question_id = ?1)",
+					params![soal, session_id]
+				)
+				.map_err(|e| e.to_string())?;
+			}
 			if let Some(since) = away_since {
 				log("kembali", Some((now - since).max(0)))?;
 			}
@@ -884,6 +939,9 @@ pub struct SessionProgress {
 	pub answered_count: i64,
 	pub pg_total: i64,
 	pub pg_answered: i64,
+	// PG yang jawabannya sama dengan kunci (aturan yang sama dengan penilaian), untuk rekap
+	// Benar/Salah yang bisa dihitung ulang guru.
+	pub pg_correct: i64,
 	pub submitted_at: Option<i64>,
 	pub score: Option<f64>,
 	pub essay_score: Option<f64>,
@@ -914,7 +972,9 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' THEN COALESCE(a.essay_score, 0) ELSE 0 END), 0),
 			        COALESCE(SUM(CASE WHEN q.question_type = 'essay' AND TRIM(COALESCE(a.option_key, '')) != '' AND a.essay_score IS NULL THEN 1 ELSE 0 END), 0),
 			        COALESCE(es.auto_submitted, 0),
-			        COALESCE(es.leave_count, 0), es.away_since, es.last_seen_at, es.exam_id
+			        COALESCE(es.leave_count, 0), es.away_since, es.last_seen_at, es.exam_id,
+			        COALESCE(SUM(CASE WHEN q.question_type != 'essay' AND TRIM(COALESCE(q.answer_key, '')) != ''
+			                          AND UPPER(TRIM(COALESCE(a.option_key, ''))) = UPPER(TRIM(q.answer_key)) THEN 1 ELSE 0 END), 0)
 			 FROM exam_sessions es
 			 JOIN exams e ON e.id = es.exam_id
 			 JOIN subjects s ON s.id = e.subject_id
@@ -949,6 +1009,7 @@ pub fn list_sessions(db: &Db) -> Result<Vec<SessionProgress>, String> {
 				answered_count: r.get(13)?,
 				pg_total,
 				pg_answered: r.get(15)?,
+				pg_correct: r.get(24)?,
 				submitted_at,
 				score,
 				essay_score,
@@ -1302,6 +1363,68 @@ mod tests {
 
 	fn join_a(f: &Fixture) -> JoinResponse {
 		join(&f.db, "TOK123", "111", None, Some("device-A")).unwrap()
+	}
+
+	#[test]
+	fn session_list_counts_correct_pg_answers_like_the_score() {
+		let f = setup();
+		let joined = join_a(&f);
+		assert_eq!(list_sessions(&f.db).unwrap()[0].pg_correct, 0, "belum menjawab");
+		// Kunci soal 1 adalah A; huruf kecil tetap dihitung benar, sama seperti penilaian.
+		answer(&f.db, joined.session_id, &joined.session_token, f.q1, "a", None).unwrap();
+		let s = &list_sessions(&f.db).unwrap()[0];
+		assert_eq!((s.pg_correct, s.pg_answered, s.pg_total), (1, 1, 1));
+		answer(&f.db, joined.session_id, &joined.session_token, f.q1, "B", None).unwrap();
+		assert_eq!(list_sessions(&f.db).unwrap()[0].pg_correct, 0, "jawaban salah");
+	}
+
+	#[test]
+	fn join_returns_the_subject_name_and_jenis_for_the_student_header() {
+		let f = setup();
+		{
+			let conn = f.db.lock().unwrap();
+			conn.execute("UPDATE questions SET jenis = 'SAS Ganjil 2026/2027'", []).unwrap();
+			conn.execute("UPDATE exams SET jenis = 'SAS Ganjil 2026/2027'", []).unwrap();
+		}
+		let joined = join_a(&f);
+		assert_eq!(joined.subject_name, "Test Subject");
+		assert_eq!(joined.jenis.as_deref(), Some("SAS Ganjil 2026/2027"));
+	}
+
+	#[test]
+	fn active_jenis_is_shown_only_when_todays_exams_agree() {
+		let f = setup();
+		let now = now_secs();
+		let set = |sql: &str| {
+			f.db.lock().unwrap().execute(sql, []).unwrap();
+		};
+		// Tanpa jadwal: tidak dianggap ujian hari ini.
+		set("UPDATE exams SET jenis = 'SAS Ganjil 2026/2027'");
+		assert_eq!(active_jenis(&f.db, now).unwrap(), None);
+
+		let conn_exec = |sql: &str, a: i64, b: i64| {
+			f.db.lock().unwrap().execute(sql, p![a, b]).unwrap();
+		};
+		conn_exec("UPDATE exams SET scheduled_at = ?1, window_end = ?2", now + 3600, now + 7200);
+		assert_eq!(active_jenis(&f.db, now).unwrap().as_deref(), Some("SAS Ganjil 2026/2027"));
+
+		// Ujian yang sudah lewat atau masih jauh tidak dihitung.
+		conn_exec("UPDATE exams SET scheduled_at = ?1, window_end = ?2", now - 7200, now - 3600);
+		assert_eq!(active_jenis(&f.db, now).unwrap(), None);
+		conn_exec("UPDATE exams SET scheduled_at = ?1, window_end = ?2", now + 2 * 86400, now + 2 * 86400 + 3600);
+		assert_eq!(active_jenis(&f.db, now).unwrap(), None);
+
+		// Dua jenis berbeda di hari yang sama: judul umum.
+		conn_exec("UPDATE exams SET scheduled_at = ?1, window_end = ?2", now - 600, now + 3600);
+		f.db.lock()
+			.unwrap()
+			.execute(
+				"INSERT INTO exams (subject_id, title, duration, question_count, token, jenis, scheduled_at, window_end)
+				 VALUES (?1, 'Lain', 30, 1, 'TOK999', 'STS Ganjil', ?2, ?3)",
+				p![f.subject_id, now, now + 3600]
+			)
+			.unwrap();
+		assert_eq!(active_jenis(&f.db, now).unwrap(), None);
 	}
 
 	#[test]

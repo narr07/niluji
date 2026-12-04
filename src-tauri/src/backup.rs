@@ -13,10 +13,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const MANUAL_PREFIX: &str = "cbt-backup-";
 const DAILY_PREFIX: &str = "cbt-harian-";
 const SAFETY_PREFIX: &str = "cbt-sebelum-";
+// Sengaja tidak berawalan SAFETY_PREFIX: cadangan sebelum reset dirotasi sendiri dan tidak
+// terdorong keluar oleh cadangan "sebelum perubahan" yang lebih sering dibuat.
+const RESET_PREFIX: &str = "cbt-reset-";
 
 const KEEP_MANUAL: usize = 14;
 const KEEP_DAILY: usize = 14;
 const KEEP_SAFETY: usize = 5;
+const KEEP_RESET: usize = 10;
 
 const PAGES_PER_STEP: i32 = 2_000;
 
@@ -115,6 +119,11 @@ pub fn backup_before_change(db: &Db, data_dir: &Path) -> Result<PathBuf, String>
 	create(db, data_dir, format!("{SAFETY_PREFIX}{}.sqlite", now_secs()), SAFETY_PREFIX, KEEP_SAFETY)
 }
 
+// Cadangan lengkap sebelum Reset Semua Data. Dipulihkan lewat restore_backup seperti cadangan lain.
+pub fn backup_before_reset(db: &Db, data_dir: &Path) -> Result<PathBuf, String> {
+	create(db, data_dir, format!("{RESET_PREFIX}{}.sqlite", now_secs()), RESET_PREFIX, KEEP_RESET)
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupInfo {
@@ -130,6 +139,8 @@ fn kind_of(file_name: &str) -> &'static str {
 		"harian"
 	} else if file_name.starts_with(SAFETY_PREFIX) {
 		"sebelum-perubahan"
+	} else if file_name.starts_with(RESET_PREFIX) {
+		"sebelum-reset"
 	} else {
 		"manual"
 	}
@@ -180,7 +191,7 @@ fn resolve_backup_file(data_dir: &Path, file_name: &str) -> Result<PathBuf, Stri
 	Ok(path)
 }
 
-fn active_session_count(conn: &Connection) -> Result<i64, String> {
+pub(crate) fn active_session_count(conn: &Connection) -> Result<i64, String> {
 	conn.query_row(
 		"SELECT COUNT(*) FROM exam_sessions es
 		 JOIN exams e ON e.id = es.exam_id

@@ -134,7 +134,8 @@ const tulisKop = (sheet: ExcelJS.Worksheet, judul: string, sekolah: string | und
 };
 
 // Pasangan label: nilai ditulis dua per baris (kiri dan kanan) supaya kop tidak terlalu panjang.
-const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan: [string, Cell][], kolomKanan: number) => {
+// kolomKiri: kolom label kiri. Rekap memakai kolom 2 karena kolom 1 (No) terlalu sempit untuk label.
+const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan: [string, Cell][], kolomKanan: number, kolomKiri = 1) => {
 	const jumlah = Math.max(kiri.length, kanan.length);
 	for (let i = 0; i < jumlah; i++) {
 		const row = sheet.addRow([]);
@@ -148,7 +149,7 @@ const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan:
 			nilai.font = { bold: true };
 			nilai.alignment = { horizontal: "left" };
 		};
-		pasang(kiri[i], 1);
+		pasang(kiri[i], kolomKiri);
 		pasang(kanan[i], kolomKanan);
 	}
 	sheet.addRow([]);
@@ -175,7 +176,8 @@ const rapikanBaris = (row: ExcelJS.Row, jumlahKolom: number, selangSeling: boole
 	}
 };
 
-const KOLOM_DETAIL = ["No", "Soal", "Tipe", "Jawaban Siswa", "Kunci", "Hasil"];
+// "Skor" ditulis per soal dan dijumlahkan dengan rumus Excel, supaya guru bisa menghitung ulang sendiri.
+const KOLOM_DETAIL = ["No", "Soal", "Tipe", "Jawaban Siswa", "Kunci", "Hasil", "Skor"];
 
 export const tambahLembarSiswa = (
 	workbook: ExcelJS.Workbook,
@@ -183,7 +185,7 @@ export const tambahLembarSiswa = (
 	opsi: { sekolah?: string, namaLembar: string }
 ) => {
 	const sheet = workbook.addWorksheet(opsi.namaLembar);
-	sheet.columns = [{ width: 6 }, { width: 62 }, { width: 8 }, { width: 30 }, { width: 10 }, { width: 15 }];
+	sheet.columns = [{ width: 6 }, { width: 58 }, { width: 8 }, { width: 28 }, { width: 10 }, { width: 15 }, { width: 9 }];
 
 	tulisKop(sheet, "Hasil Ujian Siswa", opsi.sekolah, KOLOM_DETAIL.length);
 
@@ -221,6 +223,13 @@ export const tambahLembarSiswa = (
 	);
 
 	const barisJudul = tulisJudulKolom(sheet, KOLOM_DETAIL);
+	// Skor tiap soal: PG mendapat skor soalnya bila benar, 0 bila salah atau kosong; esai memakai
+	// nilai dari guru (kosong bila belum dinilai).
+	const skorSoal = (item: HasilAnswerItem): Cell => {
+		if (item.questionType === "essay") return item.essayScore ?? "-";
+		return item.isCorrect ? item.maxScore : 0;
+	};
+	const barisSoal: Record<"pg" | "esai", number[]> = { pg: [], esai: [] };
 	detail.items.forEach((item, i) => {
 		const esaiItem = item.questionType === "essay";
 		const row = sheet.addRow([
@@ -229,15 +238,54 @@ export const tambahLembarSiswa = (
 			esaiItem ? "Esai" : "PG",
 			item.studentAnswer?.trim() || "-",
 			esaiItem ? `maks ${item.maxScore}` : (item.correctAnswer ?? "-"),
-			hasilJawaban(item)
+			hasilJawaban(item),
+			skorSoal(item)
 		]);
+		barisSoal[esaiItem ? "esai" : "pg"].push(row.number);
 		const [latar, teks] = warnaHasil(item);
 		const hasil = row.getCell(6);
 		hasil.fill = isi(latar);
 		hasil.font = { bold: true, color: { argb: teks } };
-		for (const c of [1, 3, 5, 6]) row.getCell(c).alignment = { horizontal: "center", vertical: "top", wrapText: true };
+		for (const c of [1, 3, 5, 6, 7]) row.getCell(c).alignment = { horizontal: "center", vertical: "top", wrapText: true };
 		rapikanBaris(row, KOLOM_DETAIL.length, i % 2 === 1);
 	});
+
+	// Baris jumlah di bawah tabel: banyaknya Benar/Salah/Kosong dan total skor (rumus SUM).
+	const tulisJumlah = (label: string, keterangan: string, baris: number[], total: number) => {
+		if (!baris.length) return;
+		const row = sheet.addRow(["", label, "", "", "", keterangan, ""]);
+		// Baris yang berurutan ditulis sebagai rentang (G13:G42) supaya rumusnya mudah dibaca guru.
+		const rentang: string[] = [];
+		for (let i = 0; i < baris.length;) {
+			let j = i;
+			while (j + 1 < baris.length && baris[j + 1] === baris[j]! + 1) j++;
+			rentang.push(i === j ? `G${baris[i]}` : `G${baris[i]}:G${baris[j]}`);
+			i = j + 1;
+		}
+		const sel = rentang.join(",");
+		row.getCell(7).value = { formula: `SUM(${sel})`, result: total };
+		row.font = { bold: true };
+		row.getCell(6).alignment = { horizontal: "center", vertical: "top", wrapText: true };
+		row.getCell(7).alignment = { horizontal: "center", vertical: "top" };
+		rapikanBaris(row, KOLOM_DETAIL.length, false);
+		for (let c = 1; c <= KOLOM_DETAIL.length; c++) row.getCell(c).fill = isi(WARNA.kosong);
+	};
+	const totalSkor = (items: HasilAnswerItem[]) => items.reduce((sum, item) => {
+		const v = skorSoal(item);
+		return sum + (typeof v === "number" ? v : 0);
+	}, 0);
+	tulisJumlah(
+		"JUMLAH PG",
+		`Benar ${hitung("Benar")} · Salah ${hitung("Salah")} · Kosong ${hitung("Tidak dijawab")}`,
+		barisSoal.pg,
+		totalSkor(pg)
+	);
+	tulisJumlah(
+		"JUMLAH ESAI",
+		`${esai.filter((i) => i.essayScore !== null).length} dari ${esai.length} sudah dinilai`,
+		barisSoal.esai,
+		totalSkor(esai)
+	);
 
 	sheet.views = [{ state: "frozen", ySplit: barisJudul }];
 	aturCetak(sheet, barisJudul, false);
@@ -256,7 +304,7 @@ export const tambahLembarRekap = (
 	sheet.columns = opsi.lebar.map((width) => ({ width }));
 
 	tulisKop(sheet, info.judul, info.sekolah, judulKolom.length);
-	tulisIdentitas(sheet, info.keterangan, [], 4);
+	tulisIdentitas(sheet, info.keterangan, [], 4, 2);
 
 	const barisJudul = tulisJudulKolom(sheet, judulKolom);
 	baris.forEach((isiBaris, i) => {

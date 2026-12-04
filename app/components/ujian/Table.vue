@@ -35,6 +35,12 @@
 		delete: [exam: Exam]
 	}>();
 
+	// Urut menurut jadwal: yang belum dijadwalkan di atas, lalu tanggal terawal, lalu kelas.
+	const urut = computed(() => [...props.exams].sort((a, b) =>
+		(a.scheduledAt ?? -1) - (b.scheduledAt ?? -1)
+		|| (a.class ?? "").localeCompare(b.class ?? "", "id", { numeric: true })
+		|| b.id - a.id));
+
 	const subjectLabel = (name: string) => props.subjects.find((s) => s.name === name)?.code || name;
 
 	const formatWindow = (start: number | null, end: number | null) => {
@@ -69,6 +75,20 @@
 			accessorKey: "subject",
 			header: "Mata Pelajaran",
 			cell: ({ row }: { row: { original: Exam } }) => subjectLabel(row.original.subject)
+		},
+		{
+			id: "tanggal",
+			header: "Tanggal",
+			cell: ({ row }: { row: { original: Exam } }) => {
+				const { scheduledAt, windowEnd } = row.original;
+				if (!scheduledAt) return h("span", { class: "text-muted" }, "Belum dijadwalkan");
+				const mulai = new Date(scheduledAt * 1000);
+				const jam = (d: Date) => d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+				return h("div", { class: "leading-tight" }, [
+					h("p", { class: "font-medium text-highlighted" }, mulai.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short", year: "numeric" })),
+					h("p", { class: "text-xs text-muted" }, windowEnd ? `${jam(mulai)}–${jam(new Date(windowEnd * 1000))}` : jam(mulai))
+				]);
+			}
 		},
 		{
 			id: "actions",
@@ -107,7 +127,7 @@
 </script>
 
 <template>
-	<UTable v-model:expanded="expanded" :data="exams" :columns="columns">
+	<UTable v-model:expanded="expanded" :data="urut" :columns="columns">
 		<template #empty>
 			<div class="text-center py-10 text-muted">
 				Belum ada ujian dibuat.

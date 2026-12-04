@@ -89,6 +89,14 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 	Json(json!({ "status": if ok { "ok" } else { "db_error" } }))
 }
 
+// Judul layar awal siswa: jenis ujian hari ini (mis. "SAS Ganjil 2026/2027"), atau null bila tidak ada
+// atau beragam. Tidak berisi data siswa, jadi aman dibuka sebelum login.
+async fn info(State(state): State<AppState>) -> Json<Value> {
+	let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+	let jenis = blocking(move || exam_session::active_jenis(&state.db, now)).await.ok().flatten();
+	Json(json!({ "jenis": jenis }))
+}
+
 // Siswa cukup memakai NISN. Nama tidak lagi diminta, jadi field lain dari klien lama diabaikan.
 #[derive(Deserialize)]
 struct LoginPayload {
@@ -252,7 +260,10 @@ async fn exam_submit_pg(State(state): State<AppState>, Json(payload): Json<Submi
 struct PresencePayload {
 	session_id: i64,
 	session_token: String,
-	event: String
+	event: String,
+	// Soal yang sedang dibuka siswa; boleh tidak ada (halaman versi lama).
+	#[serde(default)]
+	soal_id: Option<i64>
 }
 
 // Laporan halaman ujian: siswa keluar/kembali ke halaman, atau sinyal "masih aktif".
@@ -260,7 +271,7 @@ async fn exam_presence(State(state): State<AppState>, Json(payload): Json<Presen
 	if !matches!(payload.event.as_str(), "keluar" | "kembali" | "aktif") {
 		return Err((StatusCode::BAD_REQUEST, "Jenis laporan kehadiran tidak dikenal".to_string()));
 	}
-	blocking(move || exam_session::presence(&state.db, payload.session_id, &payload.session_token, &payload.event))
+	blocking(move || exam_session::presence_at(&state.db, payload.session_id, &payload.session_token, &payload.event, payload.soal_id))
 		.await
 		.map(|_| StatusCode::NO_CONTENT)
 		.map_err(exam_error)
@@ -345,6 +356,7 @@ fn router(state: AppState, static_dir: &Path, uploads_dir: &Path) -> Router {
 
 	Router::new()
 		.route("/api/health", get(health))
+		.route("/api/info", get(info))
 		.route("/api/login", post(login))
 		.route("/api/logout", post(logout))
 		.route("/api/exam/join", post(exam_join))
@@ -526,6 +538,25 @@ mod tests {
 			assert_eq!(text, exam_session::ERR_PIN_REQUIRED);
 		}
 		join(&t.app, "111", "111111", "hp").await;
+	}
+
+	#[tokio::test]
+	async fn info_shows_todays_jenis_before_login() {
+		let t = test_app();
+		let get_info = || async {
+			let response = t.app.clone().oneshot(Request::get("/api/info").body(Body::empty()).unwrap()).await.unwrap();
+			assert_eq!(response.status(), StatusCode::OK);
+			let bytes = response.into_body().collect().await.unwrap().to_bytes();
+			serde_json::from_slice::<Value>(&bytes).unwrap()
+		};
+		assert_eq!(get_info().await["jenis"], Value::Null);
+
+		let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+		t.db.lock()
+			.unwrap()
+			.execute("UPDATE exams SET jenis = 'SAS Ganjil 2026/2027', scheduled_at = ?1, window_end = ?2", params![now - 60, now + 3600])
+			.unwrap();
+		assert_eq!(get_info().await["jenis"], "SAS Ganjil 2026/2027");
 	}
 
 	#[tokio::test]

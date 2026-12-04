@@ -1,6 +1,4 @@
 <script lang="ts" setup>
-	import { invoke } from "@tauri-apps/api/core";
-
 	interface FiturItem {
 		judul: string
 		menu: string
@@ -45,7 +43,29 @@
 			ringkasan: "Tarik siswa, soal per mata pelajaran, dan jadwal ujian yang disiapkan admin untuk sekolah dan kelas Anda, sekali jalan.",
 			isi: [
 				"Pilih kecamatan, gugus, sekolah, kelas, dan jenis ujian, lalu ketik NPSN sekolah. NPSN harus sama dengan NPSN di Data Sekolah.",
-				"Periksa jumlah siswa (dari Google Sheet), soal, dan jadwalnya, lalu klik Tarik semua. Menarik ulang memperbarui data yang sama, tidak menggandakan."
+				"Periksa jumlah siswa (dari Google Sheet), soal, dan jadwalnya, lalu klik Tarik semua. Menarik ulang memperbarui data yang sama, tidak menggandakan.",
+				"Ingin mengimpor paket ke sekolah Anda? Hubungi dinar@permadi.dev."
+			]
+		},
+		{
+			judul: "Pantau Langsung",
+			menu: "Pantau Langsung (atau tombol di Dashboard)",
+			icon: "i-lucide-monitor",
+			ringkasan: "Awasi ujian yang sedang berjalan dari laptop guru tanpa melihat layar siswa satu per satu.",
+			isi: [
+				"Daftar siswa menampilkan status, nomor soal yang sedang dibuka, jumlah terjawab, dan sisa waktu. Data diperbarui setiap 3 detik.",
+				"Klik siswa untuk melihat soal persis seperti di layarnya (nomor dan pilihan yang sudah diacak). Ketik kata di kotak cari untuk menemukan nomor soal yang ditanyakan siswa.",
+				"Aksi per siswa: tambah 10 menit, buka kunci perangkat, paksa kumpulkan, dan Reset agar siswa mengerjakan ulang dari awal."
+			]
+		},
+		{
+			judul: "Backup, Pulihkan & Reset",
+			menu: "Pengaturan > Backup & Reset",
+			icon: "i-lucide-database-backup",
+			ringkasan: "Cadangkan database, pulihkan dari backup, atau kosongkan semua data untuk memulai dari awal.",
+			isi: [
+				"Reset menghapus siswa, soal, jadwal, dan hasil ujian. Data Sekolah, pengaturan, gambar soal, dan semua backup tetap disimpan.",
+				"Reset butuh dua konfirmasi: centang pernyataan, lalu ketik RESET. Backup lengkap dibuat otomatis lebih dulu dan bisa dipulihkan."
 			]
 		},
 		{
@@ -74,90 +94,7 @@
 		if (open) publikasiMounted.value = true;
 	});
 
-	interface BackupInfo {
-		fileName: string
-		path: string
-		sizeBytes: number
-		createdAt: number
-		kind: "harian" | "manual" | "sebelum-perubahan"
-	}
-
-	const toast = useToast();
 	const { unduh } = useTemplateUnduh();
-
-	const backingUp = ref(false);
-	const backups = ref<BackupInfo[]>([]);
-	const latestBackup = computed(() => backups.value[0]);
-
-	const formatSize = (bytes: number) => `${(bytes / 1024).toFixed(0)} KB`;
-	const formatDate = (unixSeconds: number) => new Date(unixSeconds * 1000).toLocaleString("id-ID");
-
-	const kindLabel: Record<BackupInfo["kind"], string> = {
-		"harian": "Harian",
-		"manual": "Manual",
-		"sebelum-perubahan": "Sebelum perubahan"
-	};
-	const selectedBackup = ref<string>();
-	const restoring = ref(false);
-	const backupItems = computed(() => backups.value.map((b) => ({
-		label: `${kindLabel[b.kind]} · ${formatDate(b.createdAt)} · ${formatSize(b.sizeBytes)}`,
-		value: b.fileName
-	})));
-
-	const restoreSelected = async () => {
-		const fileName = selectedBackup.value;
-		if (!fileName) return;
-		const ok = await confirmDelete({
-			title: "Pulihkan database dari backup ini?",
-			description: "Semua data saat ini diganti dengan isi backup. Salinan kondisi sekarang dibuat otomatis lebih dulu, jadi langkah ini masih bisa dibatalkan.",
-			confirmLabel: "Pulihkan"
-		});
-		if (!ok) return;
-		restoring.value = true;
-		try {
-			await invoke("restore_backup", { fileName });
-			toast.add({ title: "Database dipulihkan", icon: "lucide:check", color: "success" });
-			reloadNuxtApp({ force: true });
-		} catch (error) {
-			toast.add({
-				title: "Pemulihan gagal",
-				description: error instanceof Error ? error.message : String(error),
-				icon: "lucide:x",
-				color: "error"
-			});
-		} finally {
-			restoring.value = false;
-		}
-	};
-
-	const loadBackups = async () => {
-		backups.value = await invoke<BackupInfo[]>("list_backups");
-	};
-
-	const backupNow = async () => {
-		backingUp.value = true;
-		try {
-			const info = await invoke<BackupInfo>("backup_now");
-			toast.add({
-				title: "Backup selesai",
-				description: `Disimpan sebagai ${info.fileName}`,
-				icon: "lucide:check",
-				color: "success"
-			});
-			await loadBackups();
-		} catch (error) {
-			toast.add({
-				title: "Backup gagal",
-				description: error instanceof Error ? error.message : String(error),
-				icon: "lucide:x",
-				color: "error"
-			});
-		} finally {
-			backingUp.value = false;
-		}
-	};
-
-	onMounted(loadBackups);
 </script>
 
 <template>
@@ -256,44 +193,7 @@
 				</UButton>
 			</UPageCard>
 
-			<UPageCard
-				title="Backup Database"
-				description="Backup harian dibuat saat aplikasi dibuka dan diperbarui tiap jam, disimpan untuk 14 hari pemakaian. Gambar soal ikut dicadangkan."
-				icon="i-lucide-database-backup">
-				<p v-if="latestBackup" class="text-xs text-muted mt-2">
-					Backup terakhir: {{ formatDate(latestBackup.createdAt) }} ({{ formatSize(latestBackup.sizeBytes) }}), {{ backups.length }} backup tersimpan
-				</p>
-				<UButton
-					icon="lucide:database-backup"
-					variant="soft"
-					size="sm"
-					class="mt-3"
-					:loading="backingUp"
-					@click="backupNow">
-					Backup Sekarang
-				</UButton>
-
-				<div v-if="backupItems.length" class="mt-4 space-y-2 border-t border-default pt-3">
-					<UFormField label="Pulihkan dari backup">
-						<USelectMenu
-							v-model="selectedBackup"
-							:items="backupItems"
-							value-key="value"
-							placeholder="Pilih backup"
-							class="w-full" />
-					</UFormField>
-					<UButton
-						icon="lucide:history"
-						variant="soft"
-						color="warning"
-						size="sm"
-						:loading="restoring"
-						:disabled="!selectedBackup"
-						@click="restoreSelected">
-						Pulihkan
-					</UButton>
-				</div>
-			</UPageCard>
+			<PengaturanCadanganData />
 		</div>
 	</div>
 

@@ -21,6 +21,8 @@ export interface HasilSessionRow {
 	answeredCount: number
 	pgTotal: number
 	pgAnswered: number
+	// PG yang benar (sama dengan kunci). Opsional supaya data lama tanpa kolom ini tetap bisa diekspor.
+	pgCorrect?: number
 	submittedAt: number | null
 	score: number | null
 	essayScore?: number | null
@@ -41,9 +43,32 @@ const statusText = (s: HasilSessionRow) => {
 	return "Sedang mengerjakan";
 };
 
-const rekapKolom = ["No", "Nama", "NISN", "Mata Pelajaran", "Jenis Ujian", "Ujian", "Progress", "Status", "Nilai PG", "Nilai Esai", "Nilai Akhir"];
-const rekapLebar = [5, 28, 14, 18, 14, 28, 10, 22, 10, 10, 14];
-const rekapTengah = [1, 3, 7, 9, 10, 11];
+// Jumlah PG, Benar, Salah, dan Kosong ikut ditulis supaya guru bisa menghitung ulang nilai secara manual.
+const rekapKolom = [
+	"No",
+	"Nama",
+	"NISN",
+	"Mata Pelajaran",
+	"Jenis Ujian",
+	"Ujian",
+	"Progress",
+	"Status",
+	"Jumlah PG",
+	"PG Benar",
+	"PG Salah",
+	"PG Kosong",
+	"Nilai PG",
+	"Nilai Esai",
+	"Nilai Akhir"
+];
+const rekapLebar = [5, 28, 14, 18, 14, 26, 10, 22, 11, 11, 11, 11, 10, 10, 13];
+const rekapTengah = [1, 3, 7, 9, 10, 11, 12, 13, 14, 15];
+
+const hitunganPg = (s: HasilSessionRow): (string | number)[] => {
+	if (s.pgTotal === 0) return ["-", "-", "-", "-"];
+	const benar = s.pgCorrect ?? 0;
+	return [s.pgTotal, benar, Math.max(0, s.pgAnswered - benar), Math.max(0, s.pgTotal - s.pgAnswered)];
+};
 
 const toRow = (s: HasilSessionRow, i: number): (string | number)[] => [
 	i + 1,
@@ -54,6 +79,7 @@ const toRow = (s: HasilSessionRow, i: number): (string | number)[] => [
 	s.examTitle,
 	`${s.answeredCount}/${s.totalQuestions}`,
 	statusText(s),
+	...hitunganPg(s),
 	s.score === null || s.score === undefined || s.pgTotal === 0 ? "-" : Math.round(s.score),
 	s.essayScore === null || s.essayScore === undefined ? "-" : Math.round(s.essayScore),
 	finalScoreCell(s)
@@ -67,6 +93,29 @@ const byName = (a: HasilSessionRow, b: HasilSessionRow) => a.studentName.localeC
 const muatExcel = async (): Promise<typeof ExcelJS> => {
 	const mod = await import("exceljs");
 	return (mod.default ?? mod) as typeof ExcelJS;
+};
+
+// Rekap satu kelas/ujian sebagai file .xlsx. Di luar composable supaya bisa dipakai tanpa dialog simpan.
+export const rekapWorkbookBytes = async (Excel: typeof ExcelJS, sessions: HasilSessionRow[], sekolah: string) => {
+	const workbook = workbookBaru(Excel);
+	const urut = [...sessions].sort(byName);
+	tambahLembarRekap(
+		workbook,
+		{
+			judul: "Rekap Hasil Ujian",
+			sekolah,
+			keterangan: [
+				["Kelas", gabungUnik(urut.map((s) => s.class))],
+				["Mata Pelajaran", gabungUnik(urut.map((s) => s.subject))],
+				["Jenis Ujian", gabungUnik(urut.map((s) => s.jenis))],
+				["Jumlah Siswa", new Set(urut.map((s) => s.studentNisn)).size]
+			]
+		},
+		rekapKolom,
+		urut.map(toRow),
+		{ namaLembar: "Rekap", lebar: rekapLebar, kolomTengah: rekapTengah }
+	);
+	return workbookBytes(workbook);
 };
 
 export const useHasilExport = () => {
@@ -95,27 +144,7 @@ export const useHasilExport = () => {
 		await invoke("write_file_bytes", { path, bytes: Array.from(bytes) });
 	};
 
-	const rekapBytes = async (Excel: typeof ExcelJS, sessions: HasilSessionRow[], sekolah: string) => {
-		const workbook = workbookBaru(Excel);
-		const urut = [...sessions].sort(byName);
-		tambahLembarRekap(
-			workbook,
-			{
-				judul: "Rekap Hasil Ujian",
-				sekolah,
-				keterangan: [
-					["Kelas", gabungUnik(urut.map((s) => s.class))],
-					["Mata Pelajaran", gabungUnik(urut.map((s) => s.subject))],
-					["Jenis Ujian", gabungUnik(urut.map((s) => s.jenis))],
-					["Jumlah Siswa", new Set(urut.map((s) => s.studentNisn)).size]
-				]
-			},
-			rekapKolom,
-			urut.map(toRow),
-			{ namaLembar: "Rekap", lebar: rekapLebar, kolomTengah: rekapTengah }
-		);
-		return workbookBytes(workbook);
-	};
+	const rekapBytes = rekapWorkbookBytes;
 
 	const siswaBytes = async (Excel: typeof ExcelJS, sessionIds: number[], sekolah: string) => {
 		const workbook = workbookBaru(Excel);

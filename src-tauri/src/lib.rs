@@ -13,8 +13,10 @@ mod exams;
 mod export;
 mod import;
 mod kelas;
+mod pantau;
 mod paket_sekolah;
 mod rate_limit;
+mod reset;
 mod server;
 mod settings;
 mod students;
@@ -238,6 +240,17 @@ async fn force_submit_exam_session(session_id: i64, db: tauri::State<'_, db::Db>
 #[tauri::command]
 async fn get_exam_session_detail(session_id: i64, db: tauri::State<'_, db::Db>) -> Result<exam_session::SessionDetail, String> {
 	exam_session::session_detail(&db, session_id)
+}
+
+// Pantau Langsung: keadaan setiap siswa pada satu ujian, dan soal yang sedang dibuka satu siswa.
+#[tauri::command]
+async fn pantau_ujian(exam_id: i64, db: tauri::State<'_, db::Db>) -> Result<pantau::PantauUjian, String> {
+	pantau::pantau_ujian(&db, exam_id)
+}
+
+#[tauri::command]
+async fn pantau_layar_siswa(session_id: i64, db: tauri::State<'_, db::Db>) -> Result<pantau::LayarSiswa, String> {
+	pantau::layar_siswa(&db, session_id)
 }
 
 #[tauri::command]
@@ -525,6 +538,21 @@ async fn restore_backup(file_name: String, db: tauri::State<'_, db::Db>, data_di
 }
 
 #[tauri::command]
+async fn reset_summary(db: tauri::State<'_, db::Db>) -> Result<reset::ResetSummary, String> {
+	reset::summary(&db)
+}
+
+// Konfirmasi kedua (frasa RESET) diperiksa lagi di backend; backup dibuat sebelum data dihapus.
+#[tauri::command]
+async fn reset_all_data(
+	confirm: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>
+) -> Result<reset::ResetResult, String> {
+	reset::reset_all(&db, &data_dir.0, &confirm)
+}
+
+#[tauri::command]
 async fn list_backups(data_dir: tauri::State<'_, DataDir>) -> Result<Vec<backup::BackupInfo>, String> {
 	backup::list_backups(&data_dir.0)
 }
@@ -782,6 +810,8 @@ pub fn run() {
 			add_exam_session_time,
 			force_submit_exam_session,
 			get_exam_session_detail,
+			pantau_ujian,
+			pantau_layar_siswa,
 			grade_essay_answer,
 			get_exam_analytics,
 			parse_students_file,
@@ -824,6 +854,8 @@ pub fn run() {
 			backup_now,
 			list_backups,
 			restore_backup,
+			reset_summary,
+			reset_all_data,
 			load_image_data_url,
 			save_question_image_bytes,
 			export_jenis_soal,

@@ -329,6 +329,14 @@
 									<UButton
 										size="xs"
 										variant="soft"
+										color="primary"
+										icon="lucide:monitor"
+										:to="`/pantau?ujian=${exam.id}`">
+										Pantau Langsung
+									</UButton>
+									<UButton
+										size="xs"
+										variant="soft"
 										color="neutral"
 										icon="lucide:bar-chart-3"
 										:to="hasilLinkForExam(exam)">
