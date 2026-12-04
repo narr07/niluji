@@ -1,5 +1,30 @@
 # Catatan Perubahan
 
+## v1.10.0 (2026-12-04)
+
+Rilis ini membuat persiapan SAS lebih cepat. Guru cukup menarik satu paket sekolah untuk mendapatkan siswa, soal, dan jadwal ujian. Rilis ini juga merapikan penilaian esai dan file hasil ujian.
+
+### Paket sekolah
+
+- Menu baru **Pengaturan › Tarik Paket Sekolah**. Pilih kecamatan, gugus, sekolah, kelas, dan jenis ujian, lalu ketik NPSN sekolah. NILUJI menarik siswa (dari Google Sheet data siswa), soal per mata pelajaran, dan jadwal ujian sekaligus.
+- Menarik ulang memperbarui data yang sama, tidak menggandakan.
+- Admin menerbitkan paket lewat **Publikasikan Paket Sekolah** di halaman Fitur. Token dan daftar gugusnya sama dengan Publikasikan Bank Soal Gugus. Data siswa tidak ikut diterbitkan.
+
+### Penilaian esai
+
+- Setiap ujian bisa diberi rentang nilai esai. Untuk ujian baru, bawaannya 0 sampai 3, dan kolom nilai langsung terisi 2 untuk jawaban yang diisi siswa.
+- Mengubah rentang pada ujian yang sudah berjalan menyesuaikan nilai yang sudah diberikan ke batas terdekat.
+- Di halaman hasil, setiap soal esai punya tombol **Simpan**. Ada pengingat bila masih ada nilai yang belum disimpan, dan tombol **Simpan semua nilai** untuk menyimpan semuanya sekaligus.
+
+### File hasil ujian
+
+- Ekspor Excel kini berkop sekolah, punya identitas ujian, dan memakai tabel bergaris dengan judul kolom yang ikut tercetak di setiap halaman. Jawaban Benar/Salah diberi warna.
+- Rekap diurutkan menurut nama dan diberi nomor. Ekspor per siswa menghasilkan satu file per siswa, dengan satu lembar untuk setiap ujian yang diikutinya.
+
+### Halaman ujian siswa
+
+- Siswa yang tidak sengaja me-refresh browser langsung kembali ke ujiannya tanpa mengetik PIN lagi. Kunci perangkat tetap diperiksa, jadi perangkat lain tetap ditolak.
+
 ## v1.9.0 (2026-12-02)
 
 Rilis ini menambah pembaruan otomatis, jadi versi berikutnya tidak perlu diunduh dan dipasang manual lagi.

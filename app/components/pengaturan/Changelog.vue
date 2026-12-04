@@ -9,10 +9,22 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Paket Sekolah, Rentang Nilai Esai & File Hasil yang Rapi",
+			date: "2026-12-04",
+			badge: "v1.10.0",
+			badgeColor: "success",
+			perubahan: [
+				"Tarik Paket Sekolah: siswa, soal per mata pelajaran, dan jadwal ujian satu kelas ditarik sekali jalan dengan NPSN sekolah.",
+				"Rentang nilai esai per ujian (bawaan 0–3, langsung terisi 2), tombol Simpan per soal, dan Simpan semua nilai.",
+				"Ekspor Excel berkop sekolah dengan tabel bergaris, warna Benar/Salah, dan satu file per siswa.",
+				"Siswa yang me-refresh browser langsung kembali ke ujiannya tanpa mengetik PIN lagi."
+			]
+		},
+		{
 			title: "Pembaruan Otomatis",
 			date: "2026-12-02",
 			badge: "v1.9.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"NILUJI memeriksa versi baru setiap kali dibuka saat ada internet, lalu menawarkan tombol Update sekarang beserta catatan rilisnya.",
 				"Tombol Cek pembaruan di halaman Tentang untuk memeriksa kapan saja.",
