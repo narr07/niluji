@@ -31,3 +31,6 @@ video-tutorial/renders/snapshots/
 video-*/node_modules/
 video-*/.hyperframes/
 video-*/assets/images/images/
+
+# Naskah soal asli sekolah dan alat pembuat paket import NILUJI: data sekolah, bukan aset proyek.
+DATA SOAL/
