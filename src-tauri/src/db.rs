@@ -361,6 +361,7 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
 	}
 
 	relax_question_types_uniqueness(conn)?;
+	dedupe_question_types(conn)?;
 	snapshot_existing_sessions(conn)?;
 
 	// Short default codes so existing installs get compact labels without a manual edit.
@@ -413,6 +414,20 @@ fn ensure_column(conn: &Connection, table: &str, column: &str, definition: &str)
 	Ok(())
 }
 
+// UNIQUE(name, class, subject_id) does not stop duplicates when class or subject_id is NULL
+// (SQLite treats NULLs as distinct), so Tarik Paket Sekolah added one "SAS ..." row per mapel
+// and per re-pull. Remove the copies (keeping the oldest) and enforce uniqueness with NULLs
+// compared as equal. Questions reference jenis by name, not by id, so nothing else changes.
+fn dedupe_question_types(conn: &Connection) -> rusqlite::Result<()> {
+	conn.execute_batch(
+		"DELETE FROM question_types WHERE id NOT IN (
+			SELECT MIN(id) FROM question_types GROUP BY name, IFNULL(class, ''), IFNULL(subject_id, 0)
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS question_types_unik
+			ON question_types(name, IFNULL(class, ''), IFNULL(subject_id, 0));"
+	)
+}
+
 // `question_types.name` used to be globally UNIQUE, but the same jenis name (e.g. "Ulangan
 // Harian") legitimately needs to exist independently per kelas + mata pelajaran once jenis
 // creation became scoped — NULL on `class`/`subject_id` means "applies to every class/subject
@@ -444,6 +459,22 @@ fn relax_question_types_uniqueness(conn: &Connection) -> rusqlite::Result<()> {
 
 #[cfg(test)]
 mod tests {
+	#[test]
+	fn question_types_with_null_subject_are_deduplicated_and_kept_unique() {
+		let conn = rusqlite::Connection::open_in_memory().unwrap();
+		conn.execute_batch("CREATE TABLE subjects (id INTEGER PRIMARY KEY);
+			CREATE TABLE question_types (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT,
+			class TEXT, subject_id INTEGER, UNIQUE(name, class, subject_id));").unwrap();
+		for _ in 0..9 {
+			conn.execute("INSERT INTO question_types (name, class) VALUES ('SAS', '5')", []).unwrap();
+		}
+		conn.execute("INSERT INTO question_types (name, class) VALUES ('SAS', '6')", []).unwrap();
+		super::dedupe_question_types(&conn).unwrap();
+		super::dedupe_question_types(&conn).unwrap();
+		let n: i64 = conn.query_row("SELECT COUNT(*) FROM question_types", [], |r| r.get(0)).unwrap();
+		assert_eq!(n, 2);
+		assert!(conn.execute("INSERT INTO question_types (name, class) VALUES ('SAS', '5')", []).is_err());
+	}
 	use super::*;
 
 	#[test]

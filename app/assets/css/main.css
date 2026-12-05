@@ -2,8 +2,27 @@
 @import "@nuxt/ui";
 @import "@fontsource-variable/tiktok-sans";
 
+/* Huruf Arab (soal PAI): font dibundel agar sama di laptop dan HP siswa tanpa internet,
+   dan diperbesar karena harakat sulit dibaca pada ukuran teks biasa. Hanya berlaku untuk huruf Arab. */
+@font-face {
+	font-family: "Arab NILUJI";
+	src: url("../fonts/noto-naskh-arabic-arabic-400-normal.woff2") format("woff2");
+	font-weight: 400;
+	font-display: swap;
+	size-adjust: 150%;
+	unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E, U+25CC;
+}
+@font-face {
+	font-family: "Arab NILUJI";
+	src: url("../fonts/noto-naskh-arabic-arabic-700-normal.woff2") format("woff2");
+	font-weight: 700;
+	font-display: swap;
+	size-adjust: 150%;
+	unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200E, U+25CC;
+}
+
 @theme {
-	--font-sans: "TikTok Sans Variable", sans-serif;
+	--font-sans: "Arab NILUJI", "TikTok Sans Variable", sans-serif;
 
 		--color-primary: var(--ui-color-primary-500);
 	--color-secondary: var(--ui-color-secondary-500);

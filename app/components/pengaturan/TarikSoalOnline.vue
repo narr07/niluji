@@ -6,6 +6,7 @@
 	import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 	import { fetchKatalog, fetchPaketRows, paketImageUrl, paketUntukGugus, SEMUA_GUGUS } from "~/composables/useBankSoalGugus";
 	import { checkBankSoalConnection } from "~/composables/useBankSoalOnline";
+	import { paketSoalDariPaketSekolah } from "~/composables/usePaketSekolah";
 
 	const emit = defineEmits<{
 		selected: [rows: BankSoalOnlineRow[]]
@@ -63,7 +64,17 @@
 	const kecamatan = computed(() => katalog.value?.kecamatan.find((k) => k.id === selectedKecamatan.value));
 	const kecamatanItems = computed(() => (katalog.value?.kecamatan ?? []).map((k) => ({ label: k.nama, value: k.id })));
 	const gugusItems = computed(() => (kecamatan.value?.gugus ?? []).map((g) => ({ label: g.nama, value: g.id })));
-	const paketGugus = computed(() => (katalog.value && selectedGugus.value ? paketUntukGugus(katalog.value, selectedKecamatan.value, selectedGugus.value) : []));
+	// Soal dari Paket Sekolah yang sudah dipublikasikan untuk gugus ini juga bisa ditarik per mapel.
+	const paketDariSekolah = ref<PaketEntry[]>([]);
+	watch([katalog, selectedKecamatan, selectedGugus], async ([k, kec, gugus]) => {
+		paketDariSekolah.value = [];
+		if (!k || !gugus) return;
+		const hasil = await paketSoalDariPaketSekolah(k, kec, gugus);
+		if (k === katalog.value && gugus === selectedGugus.value) paketDariSekolah.value = hasil;
+	});
+	const paketGugus = computed(() => (katalog.value && selectedGugus.value
+		? [...paketUntukGugus(katalog.value, selectedKecamatan.value, selectedGugus.value), ...paketDariSekolah.value]
+		: []));
 
 	const byKelas = (a: string, b: string) => a.localeCompare(b, "id", { numeric: true });
 	const kelasItems = computed(() =>

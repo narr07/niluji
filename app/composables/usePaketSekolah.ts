@@ -1,3 +1,4 @@
+import type { Katalog, PaketEntry } from "./useBankSoalGugus";
 import type { BankSoalOnlineRow } from "./useBankSoalOnline";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
@@ -95,6 +96,31 @@ const ambilTeks = async (url: string, apa: string) => {
 	const response = await tauriFetch(fresh(url));
 	if (!response.ok) throw new Error(`${apa} tidak ditemukan (status ${response.status}). Minta admin mempublikasikan ulang paketnya.`);
 	return response.text();
+};
+
+// Soal per mapel dari paket sekolah di satu gugus, sebagai paket bank soal biasa, supaya bisa ditarik
+// satu per satu lewat Tarik Soal Online. Isi soal sama untuk semua sekolah di gugus itu, jadi setiap
+// kelas + jenis + mapel cukup diambil dari paket sekolah yang paling baru.
+export const paketSoalDariPaketSekolah = async (katalog: Katalog, kecamatan: string, gugus: string): Promise<PaketEntry[]> => {
+	const terbaru = new Map<string, PaketSekolahEntry>();
+	for (const e of katalog.paketSekolah ?? []) {
+		if (e.kecamatan !== kecamatan || e.gugus !== gugus) continue;
+		const kunci = `${e.kelas}|${e.jenis}`;
+		const lama = terbaru.get(kunci);
+		if (!lama || e.diperbarui > lama.diperbarui) terbaru.set(kunci, e);
+	}
+	const hasil: PaketEntry[] = [];
+	for (const e of terbaru.values()) {
+		try {
+			const info = JSON.parse(await ambilTeks(fileUrl(e.folder, "paket.json"), "Ringkasan paket")) as PaketSekolahInfo;
+			for (const m of info.mapel) {
+				hasil.push({ kecamatan, gugus, kelas: e.kelas, mapelKode: m.kode, mapelNama: m.nama, jenis: info.jenis, folder: `${e.folder}/${m.folder}`, pg: m.pg, esai: m.esai, diperbarui: e.diperbarui });
+			}
+		} catch {
+			// Paket sekolah yang tidak terbaca dilewati; paket lain tetap tampil.
+		}
+	}
+	return hasil;
 };
 
 export const bukaPaketSekolah = async (entry: PaketSekolahEntry): Promise<PaketTerbuka> => {
