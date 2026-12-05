@@ -138,7 +138,9 @@
 	// Aplikasi Android untuk siswa dicari di rilis terbaru yang memuatnya, terpisah dari installer pengawas.
 	const studentApk = computed(() => {
 		for (const release of liveReleases.value) {
-			const apk = release.assets.find(a => /\.apk$/i.test(a.label));
+			// APK utama (arm64) bernama NILUJI-Siswa-<versi>.apk; varian lain diberi akhiran.
+			const apk = release.assets.find(a => /^NILUJI-Siswa-[\d.]+\.apk$/i.test(a.label))
+				|| release.assets.find(a => /\.apk$/i.test(a.label));
 			if (apk) return { ...apk, version: release.version };
 		}
 		return null;

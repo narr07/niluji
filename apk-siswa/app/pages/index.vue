@@ -210,6 +210,13 @@ const busy = computed(() => connecting.value || scanning.value);
 						</li>
 						<li class="flex gap-2">
 							<UIcon
+								name="i-lucide-settings"
+								class="size-4 mt-0.5 shrink-0 text-primary"
+							/>
+							<span>Opsi pengembang dan USB debugging harus mati. Selama menyala, aplikasi tidak bisa dipakai.</span>
+						</li>
+						<li class="flex gap-2">
+							<UIcon
 								name="i-lucide-arrow-left"
 								class="size-4 mt-0.5 shrink-0 text-primary"
 							/>

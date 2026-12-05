@@ -1,6 +1,6 @@
 [package]
 name = "niluji-siswa"
-version = "0.1.0"
+version = "1.11.1"
 description = "Aplikasi Android untuk siswa NILUJI"
 authors = ["Dinar Permadi Yusup"]
 license = "MIT"

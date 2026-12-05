@@ -10,7 +10,9 @@ Aplikasi Android untuk siswa. Aplikasi ini **bukan** server ujian. Server tetap 
 - **Terkunci ke satu server.** Selama ujian, WebView hanya boleh memuat halaman dari server yang dipilih. Situs lain diblokir.
 - **Portal tidak bisa mengendalikan aplikasi.** Command aplikasi hanya bisa dipanggil dari layar awal bawaan, bukan dari halaman server.
 - **Mode ujian di Android:**
-  - tangkapan layar dan rekam layar diblokir (`FLAG_SECURE`),
+  - tangkapan layar dan rekam layar diblokir (`FLAG_SECURE`) sejak aplikasi dibuka,
+  - aplikasi diblokir selama Opsi pengembang atau USB debugging menyala (`Settings.Global.DEVELOPMENT_SETTINGS_ENABLED` / `ADB_ENABLED`),
+  - layar terbagi diblokir selama ujian, dan jendela mengambang aplikasi lain disembunyikan di Android 12+ (`setHideOverlayWindows`),
   - layar tetap menyala,
   - bilah sistem disembunyikan dan aplikasi meminta disematkan (screen pinning),
   - tombol kembali meminta konfirmasi sebelum keluar.
@@ -43,6 +45,8 @@ APK rilis ditandatangani dengan keystore yang **tidak** disimpan di repositori. 
 keytool -genkeypair -keystore niluji-siswa.jks -alias niluji-siswa -keyalg RSA -keysize 4096 -validity 10000
 ```
 
+Untuk NILUJI Siswa, keystore sudah ada. **Jangan membuat keystore baru**; pembaruan harus ditandatangani dengan kunci yang sama.
+
 Lalu buat berkas `keystore.properties` di luar repositori:
 
 ```properties
@@ -54,9 +58,18 @@ password=<password keystore>
 Arahkan build ke berkas itu dan jalankan:
 
 ```bash
-NILUJI_SISWA_KEYSTORE_PROPERTIES=E:/lokasi/keystore.properties bun run tauri android build --apk --target aarch64 --target armv7 --target x86_64
+export NILUJI_SISWA_KEYSTORE_PROPERTIES=E:/lokasi/keystore.properties
+# APK per arsitektur, untuk dibagikan langsung (GitHub, grup kelas)
+bun run tauri android build --apk --split-per-abi --target aarch64 --target armv7 --target x86_64
+# Satu AAB berisi semua arsitektur, untuk Google Play
+bun run tauri android build --aab --target aarch64 --target armv7 --target x86_64
 ```
 
-Hasilnya ada di `src-tauri/gen/android/app/build/outputs/apk/universal/release/`.
+Hasilnya:
+
+- `src-tauri/gen/android/app/build/outputs/apk/<abi>/release/*.apk`: hampir semua HP siswa memakai `arm64` (sekitar 6,5 MB); `arm` untuk HP lama (sekitar 5 MB).
+- `src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab`: unggah ini ke Google Play. Play memecahnya sendiri, jadi siswa hanya mengunduh bagian untuk HP-nya. Jangan unggah AAB hasil `--split-per-abi`, karena isinya hanya satu arsitektur.
+
+Bahan unggahan Google Play ada di [PLAY-STORE.md](PLAY-STORE.md).
 
 Simpan keystore dan password-nya baik-baik. Pembaruan APK harus ditandatangani dengan keystore yang sama, kalau tidak siswa harus menghapus aplikasi lama sebelum memasang yang baru.
