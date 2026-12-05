@@ -9,10 +9,22 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Huruf Arab Jelas, Jenis Ujian Tidak Ganda & APK Siswa Lebih Ketat",
+			date: "2026-12-05",
+			badge: "v1.11.1",
+			badgeColor: "success",
+			perubahan: [
+				"Huruf Arab terbaca jelas di NILUJI dan di layar siswa karena font Arab dibawa aplikasi sendiri.",
+				"Jumlah Jenis Ujian di Dashboard kembali benar; jenis ujian ganda dari tarik paket dibersihkan otomatis.",
+				"Tarik Soal Online menampilkan soal per mapel dari paket sekolah yang sudah dipublikasikan.",
+				"Aplikasi Android siswa: diblokir selama Opsi pengembang menyala, layar terbagi diblokir, dan ukurannya lebih kecil."
+			]
+		},
+		{
 			title: "Pantau Langsung, Reset Ujian Siswa & Hitungan Benar/Salah",
 			date: "2026-12-04",
 			badge: "v1.11.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Pantau Langsung: daftar siswa yang sedang ujian dengan status, nomor soal yang sedang dibuka, jumlah terjawab, dan sisa waktu, diperbarui setiap 3 detik.",
 				"Guru bisa melihat soal persis seperti di layar siswa (nomor dan pilihan yang sudah diacak), lalu mencari kata di soal atau pilihan untuk menemukan nomornya.",

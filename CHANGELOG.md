@@ -1,5 +1,20 @@
 # Catatan Perubahan
 
+## v1.11.1 (2026-12-05)
+
+Rilis perbaikan untuk persiapan SAS, ditambah aplikasi Android siswa yang lebih ketat dan siap untuk Google Play.
+
+- **Huruf Arab terbaca jelas** di NILUJI dan di layar siswa. Font Arab kini dibawa aplikasi sendiri dan ukurannya disesuaikan, jadi tidak bergantung pada font di komputer atau HP.
+- **Jumlah Jenis Ujian di Dashboard kembali benar.** Menarik paket sekolah sebelumnya membuat jenis ujian ganda (satu per mapel). Duplikat yang sudah ada dibersihkan otomatis saat aplikasi dibuka, tanpa mengubah soal.
+- **Tarik Soal Online** kini juga menampilkan soal per mapel dari paket sekolah yang sudah dipublikasikan. Bila paket diperbaiki dan dipublikasikan ulang, soal per mapel ikut terbarui.
+
+### NILUJI Siswa (Android) v1.11.1
+
+- Aplikasi tidak bisa dipakai selama Opsi pengembang atau USB debugging menyala.
+- Layar terbagi diblokir saat ujian, dan jendela mengambang aplikasi lain disembunyikan (Android 12+).
+- Tangkapan layar dan rekam layar diblokir sejak aplikasi dibuka.
+- Ukuran lebih kecil: `NILUJI-Siswa-1.11.1.apk` untuk hampir semua HP (arm64), dan `NILUJI-Siswa-1.11.1-arm-hp-lama.apk` untuk HP lama.
+
 ## v1.11.0 (2026-12-04)
 
 Rilis ini membantu guru mengawasi ujian tanpa berkeliling melihat layar siswa satu per satu, dan membuat file hasil bisa dihitung ulang dengan tangan.
