@@ -4,6 +4,7 @@ use crate::rate_limit::RateLimiter;
 use axum::{
 	extract::{ConnectInfo, State},
 	http::StatusCode,
+	response::Redirect,
 	routing::{get, post},
 	Json, Router
 };
@@ -355,6 +356,9 @@ fn router(state: AppState, static_dir: &Path, uploads_dir: &Path) -> Router {
 	let spa = ServeDir::new(static_dir).not_found_service(ServeFile::new(static_dir.join("index.html")));
 
 	Router::new()
+		// Siswa biasanya hanya mengetik alamat IP. Halaman admin tidak berguna di browser (datanya
+		// hanya lewat aplikasi desktop), jadi alamat utama langsung dibawa ke portal ujian.
+		.route("/", get(|| async { Redirect::temporary("/cbt") }))
 		.route("/api/health", get(health))
 		.route("/api/info", get(info))
 		.route("/api/login", post(login))
@@ -557,6 +561,14 @@ mod tests {
 			.execute("UPDATE exams SET jenis = 'SAS Ganjil 2026/2027', scheduled_at = ?1, window_end = ?2", params![now - 60, now + 3600])
 			.unwrap();
 		assert_eq!(get_info().await["jenis"], "SAS Ganjil 2026/2027");
+	}
+
+	#[tokio::test]
+	async fn root_address_goes_straight_to_the_exam_portal() {
+		let t = test_app();
+		let response = t.app.clone().oneshot(Request::get("/").body(Body::empty()).unwrap()).await.unwrap();
+		assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+		assert_eq!(response.headers()["location"], "/cbt");
 	}
 
 	#[tokio::test]
