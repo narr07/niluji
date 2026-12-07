@@ -1,5 +1,15 @@
 # Catatan Perubahan
 
+## v1.12.0 (2026-12-07)
+
+Rilis ini membantu guru menilai mutu soal setelah ujian: soal mana yang terlalu mudah atau sulit, mana yang membedakan siswa pintar dan kurang, dan mana yang kuncinya kemungkinan salah.
+
+- **Tab Analisis Soal lebih lengkap.** Ringkasan peserta, rata-rata, dan reliabilitas (KR-20), lalu setiap soal menampilkan tingkat kesukaran, daya beda, dan keputusan (diterima, revisi, dibuang). Pilihan jawaban diberi warna: pengecoh yang tidak dipilih siapa pun, atau yang justru menarik siswa bernilai tinggi. Ada saringan **Perlu perhatian**.
+- **Peringatan "Kunci perlu dicek".** Bila siswa bernilai tinggi justru banyak salah di satu soal, NILUJI menandainya. Betulkan kuncinya di Bank Soal, lalu tekan **Nilai Ulang**.
+- **Export Analisis Soal ke Excel** (tombol di tab Analisis Soal dan di menu Export): lembar Ringkasan, Analisis PG, Analisis Esai, Pengecoh, Matriks Jawaban, dan Per Rombel.
+- **Satu laptop untuk beberapa kelas.** Export semua analisis untuk satu jenis ujian (semua kelas dan mapel) atau untuk satu kelas sekaligus dalam satu file .zip. Rombel dalam satu kelas digabung lalu dibandingkan di lembar Per Rombel.
+- **Siswa cukup mengetik alamat IP.** Membuka `http://alamat-IP` langsung masuk ke portal ujian, tidak lagi ke tampilan admin.
+
 ## v1.11.1 (2026-12-05)
 
 Rilis perbaikan untuk persiapan SAS, ditambah aplikasi Android siswa yang lebih ketat dan siap untuk Google Play.

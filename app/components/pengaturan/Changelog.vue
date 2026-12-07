@@ -9,10 +9,23 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Analisis Butir Soal & Export Excel",
+			date: "2026-12-07",
+			badge: "v1.12.0",
+			badgeColor: "success",
+			perubahan: [
+				"Tab Analisis Soal menampilkan tingkat kesukaran, daya beda, reliabilitas KR-20, dan keputusan per soal, dengan saringan Perlu perhatian.",
+				"Peringatan bila kunci soal kemungkinan salah, lengkap dengan saran Nilai Ulang setelah kunci dibetulkan.",
+				"Export Analisis Soal ke Excel: ringkasan, analisis PG dan esai, pengecoh, matriks jawaban, dan perbandingan antar-rombel.",
+				"Export analisis untuk semua kelas pada satu jenis ujian, atau semua ujian satu kelas, sekaligus dalam satu file .zip.",
+				"Siswa yang hanya mengetik alamat IP langsung masuk ke portal ujian, bukan ke tampilan admin."
+			]
+		},
+		{
 			title: "Huruf Arab Jelas, Jenis Ujian Tidak Ganda & APK Siswa Lebih Ketat",
 			date: "2026-12-05",
 			badge: "v1.11.1",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Huruf Arab terbaca jelas di NILUJI dan di layar siswa karena font Arab dibawa aplikasi sendiri.",
 				"Jumlah Jenis Ujian di Dashboard kembali benar; jenis ujian ganda dari tarik paket dibersihkan otomatis.",
