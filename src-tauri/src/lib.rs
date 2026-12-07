@@ -269,6 +269,16 @@ async fn get_exam_analytics(
 }
 
 #[tauri::command]
+async fn get_item_analysis_data(
+	class: Option<String>,
+	subject_id: i64,
+	jenis: Option<String>,
+	db: tauri::State<'_, db::Db>
+) -> Result<exam_session::ItemAnalysisData, String> {
+	exam_session::item_analysis_data(&db, class, subject_id, jenis)
+}
+
+#[tauri::command]
 async fn parse_students_file(path: String, db: tauri::State<'_, db::Db>) -> Result<Vec<students::StudentImportRow>, String> {
 	students::parse_students_file(&db, &path)
 }
@@ -814,6 +824,7 @@ pub fn run() {
 			pantau_layar_siswa,
 			grade_essay_answer,
 			get_exam_analytics,
+			get_item_analysis_data,
 			parse_students_file,
 			import_students_rows,
 			list_students,

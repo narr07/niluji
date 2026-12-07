@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-	import type { HasilSessionRow } from "~/composables/useHasilExport";
+	import type { HasilSessionRow, TargetAnalisis } from "~/composables/useHasilExport";
 	import { invoke } from "@tauri-apps/api/core";
 
 	definePageMeta({
@@ -190,7 +190,22 @@
 
 	// ---------- Export ----------
 
-	const { exportOneXlsx, exportStudentDetailXlsx, exportStudentDetailZip, exportZipOfXlsx, safeName } = useHasilExport();
+	const { exportOneXlsx, exportStudentDetailXlsx, exportStudentDetailZip, exportZipOfXlsx, exportAnalisisXlsx, exportAnalisisZip, safeName } = useHasilExport();
+
+	// Ujian unik (kelas + mapel + jenis) dari daftar sesi. Dipakai export analisis gabungan, misalnya
+	// satu laptop yang menjalankan ujian dua kelas: hasilnya satu file analisis per kelas.
+	const targetAnalisis = (rows: SessionProgress[]): TargetAnalisis[] => {
+		const map = new Map<string, TargetAnalisis>();
+		for (const s of rows) {
+			const subjectId = subjects.value.find((x) => x.name === s.subject)?.id;
+			if (!s.class || !s.jenis || subjectId === undefined) continue;
+			map.set(`${s.class}::${subjectId}::${s.jenis}`, { class: s.class, subjectId, subject: s.subject, jenis: s.jenis });
+		}
+		return [...map.values()].sort((a, b) =>
+			a.class.localeCompare(b.class, "id", { numeric: true }) || a.subject.localeCompare(b.subject) || a.jenis.localeCompare(b.jenis));
+	};
+	const jenisSessions = computed(() => (jenis.value ? allSessions.value.filter((s) => s.jenis === jenis.value) : []));
+	const kelasDenganJenis = computed(() => new Set(jenisSessions.value.map((s) => s.class)).size);
 
 	const groupByStudent = (rows: SessionProgress[]) => {
 		const byStudent = new Map<string, SessionProgress[]>();
@@ -235,6 +250,30 @@
 		[
 			{ label: `Export semua Kelas ${kelas.value ?? ""} (per mapel + jenis, .zip)`, icon: "lucide:folder-down", disabled: !kelasSessions.value.length, onSelect: exportKelasZip },
 			{ label: `Export per siswa Kelas ${kelas.value ?? ""} (.zip)`, icon: "lucide:users", disabled: !kelasSessions.value.length, onSelect: () => exportStudentDetailZip(`hasil-kelas-${kelas.value}-per-siswa.zip`, groupByStudent(kelasSessions.value)) }
+		],
+		[
+			{ type: "label" as const, label: "Analisis Soal" },
+			...(ready.value && subject.value
+				? [{
+					label: "Analisis soal ujian ini (.xlsx)",
+					icon: "lucide:chart-column",
+					onSelect: () => exportAnalisisXlsx(`analisis-soal-kelas-${paketName.value}.xlsx`, { class: kelas.value!, subjectId: subject.value!.id, subject: pelajaran.value!, jenis: jenis.value! })
+				}]
+				: []),
+			...(jenis.value
+				? [{
+					label: `Analisis ${jenis.value} semua kelas & mapel (.zip)${kelasDenganJenis.value > 1 ? ` · ${kelasDenganJenis.value} kelas` : ""}`,
+					icon: "lucide:folder-down",
+					disabled: !jenisSessions.value.length,
+					onSelect: () => exportAnalisisZip(`analisis-soal-${safeName(jenis.value!)}-semua-kelas.zip`, targetAnalisis(jenisSessions.value))
+				}]
+				: []),
+			{
+				label: `Analisis semua ujian Kelas ${kelas.value ?? ""} (.zip)`,
+				icon: "lucide:folder-down",
+				disabled: !kelasSessions.value.length,
+				onSelect: () => exportAnalisisZip(`analisis-soal-kelas-${kelas.value}.zip`, targetAnalisis(kelasSessions.value))
+			}
 		]
 	].filter((g) => g.length));
 
@@ -413,13 +452,22 @@
 				variant="subtle" />
 
 			<div v-else-if="ready" class="space-y-4">
-				<UTabs
-					v-model="tab"
-					:items="tabItems"
-					:content="false"
-					variant="pill"
-					color="neutral"
-					class="w-fit" />
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<UTabs
+						v-model="tab"
+						:items="tabItems"
+						:content="false"
+						variant="pill"
+						color="neutral"
+						class="w-fit" />
+					<UButton
+						v-if="tab === 'analisis' && subject"
+						icon="lucide:file-spreadsheet"
+						variant="soft"
+						@click="exportAnalisisXlsx(`analisis-soal-kelas-${paketName}.xlsx`, { class: kelas!, subjectId: subject.id, subject: pelajaran!, jenis: jenis! })">
+						Export Analisis (.xlsx)
+					</UButton>
+				</div>
 
 				<HasilTable
 					v-if="tab === 'siswa'"

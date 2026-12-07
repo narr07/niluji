@@ -38,7 +38,7 @@ export interface RekapInfo {
 	keterangan: [string, Cell][]
 }
 
-const WARNA = {
+export const WARNA = {
 	judulKolom: "FF1F2937",
 	teksJudulKolom: "FFFFFFFF",
 	garis: "FFCBD5E1",
@@ -54,14 +54,14 @@ const WARNA = {
 	selangSeling: "FFF8FAFC"
 } as const;
 
-const GARIS: Partial<ExcelJS.Borders> = {
+export const GARIS: Partial<ExcelJS.Borders> = {
 	top: { style: "thin", color: { argb: WARNA.garis } },
 	left: { style: "thin", color: { argb: WARNA.garis } },
 	bottom: { style: "thin", color: { argb: WARNA.garis } },
 	right: { style: "thin", color: { argb: WARNA.garis } }
 };
 
-const isi = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+export const isi = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 
 const angka = (value: number | null | undefined) => (value === null || value === undefined ? "-" : Math.round(value));
 
@@ -103,7 +103,7 @@ const warnaHasil = (item: HasilAnswerItem): [string, string] => {
 	return [WARNA.benar, WARNA.teksBenar];
 };
 
-const aturCetak = (sheet: ExcelJS.Worksheet, barisJudulKolom: number, landscape: boolean) => {
+export const aturCetak = (sheet: ExcelJS.Worksheet, barisJudulKolom: number, landscape: boolean) => {
 	sheet.pageSetup = {
 		...sheet.pageSetup,
 		paperSize: 9,
@@ -118,7 +118,7 @@ const aturCetak = (sheet: ExcelJS.Worksheet, barisJudulKolom: number, landscape:
 	sheet.headerFooter.oddFooter = "&L&8NILUJI&R&8Halaman &P dari &N";
 };
 
-const tulisKop = (sheet: ExcelJS.Worksheet, judul: string, sekolah: string | undefined, kolomTerakhir: number) => {
+export const tulisKop = (sheet: ExcelJS.Worksheet, judul: string, sekolah: string | undefined, kolomTerakhir: number) => {
 	const baris = sheet.addRow([judul.toUpperCase()]);
 	sheet.mergeCells(baris.number, 1, baris.number, kolomTerakhir);
 	baris.font = { bold: true, size: 14 };
@@ -135,7 +135,7 @@ const tulisKop = (sheet: ExcelJS.Worksheet, judul: string, sekolah: string | und
 
 // Pasangan label: nilai ditulis dua per baris (kiri dan kanan) supaya kop tidak terlalu panjang.
 // kolomKiri: kolom label kiri. Rekap memakai kolom 2 karena kolom 1 (No) terlalu sempit untuk label.
-const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan: [string, Cell][], kolomKanan: number, kolomKiri = 1) => {
+export const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan: [string, Cell][], kolomKanan: number, kolomKiri = 1) => {
 	const jumlah = Math.max(kiri.length, kanan.length);
 	for (let i = 0; i < jumlah; i++) {
 		const row = sheet.addRow([]);
@@ -155,7 +155,7 @@ const tulisIdentitas = (sheet: ExcelJS.Worksheet, kiri: [string, Cell][], kanan:
 	sheet.addRow([]);
 };
 
-const tulisJudulKolom = (sheet: ExcelJS.Worksheet, judul: string[]) => {
+export const tulisJudulKolom = (sheet: ExcelJS.Worksheet, judul: string[]) => {
 	const row = sheet.addRow(judul);
 	row.height = 20;
 	row.eachCell((cell) => {
@@ -167,7 +167,7 @@ const tulisJudulKolom = (sheet: ExcelJS.Worksheet, judul: string[]) => {
 	return row.number;
 };
 
-const rapikanBaris = (row: ExcelJS.Row, jumlahKolom: number, selangSeling: boolean) => {
+export const rapikanBaris = (row: ExcelJS.Row, jumlahKolom: number, selangSeling: boolean) => {
 	for (let c = 1; c <= jumlahKolom; c++) {
 		const cell = row.getCell(c);
 		cell.border = GARIS;

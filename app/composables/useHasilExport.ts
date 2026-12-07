@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import type ExcelJS from "exceljs";
+import { type AnalisisData, analisisSoal } from "~/utils/analisisSoal";
+import { tulisAnalisisWorkbook } from "~/utils/analisisSoalXlsx";
 import {
 	type HasilSessionDetail,
 	namaLembar,
@@ -118,6 +120,35 @@ export const rekapWorkbookBytes = async (Excel: typeof ExcelJS, sessions: HasilS
 	return workbookBytes(workbook);
 };
 
+// Satu ujian (kelas + mapel + jenis) yang dianalisis. Kelas berbeda memakai soal berbeda, jadi
+// setiap kelas selalu dianalisis sendiri; rombel dalam satu kelas digabung lalu dibandingkan.
+export interface TargetAnalisis {
+	class: string
+	subjectId: number
+	subject: string
+	jenis: string
+}
+
+export const analisisWorkbookBytes = async (Excel: typeof ExcelJS, data: AnalisisData, target: TargetAnalisis, sekolah: string) => {
+	const workbook = workbookBaru(Excel);
+	tulisAnalisisWorkbook(
+		workbook,
+		{
+			sekolah,
+			kelas: target.class,
+			mapel: target.subject,
+			jenis: target.jenis,
+			ujian: gabungUnik(data.sessions.map((s) => s.examTitle))
+		},
+		analisisSoal(data),
+		data.answers
+	);
+	return workbookBytes(workbook);
+};
+
+const ambilAnalisis = (t: TargetAnalisis) =>
+	invoke<AnalisisData>("get_item_analysis_data", { class: t.class, subjectId: t.subjectId, jenis: t.jenis });
+
 export const useHasilExport = () => {
 	const toast = useToast();
 
@@ -230,5 +261,49 @@ export const useHasilExport = () => {
 		}
 	};
 
-	return { exportOneXlsx, exportZipOfXlsx, exportStudentDetailXlsx, exportStudentDetailZip, safeName };
+	const belumAdaAnalisis = () => toast.add({
+		title: "Belum ada data analisis",
+		description: "Analisis soal baru bisa dibuat setelah ada siswa yang mengumpulkan PG.",
+		color: "warning",
+		icon: "lucide:alert-triangle"
+	});
+
+	const exportAnalisisXlsx = async (defaultFilename: string, target: TargetAnalisis) => {
+		try {
+			const data = await ambilAnalisis(target);
+			if (!data.sessions.length) return belumAdaAnalisis();
+			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Excel", extensions: ["xlsx"] }] });
+			if (!path) return;
+
+			const [Excel, sekolah] = await Promise.all([muatExcel(), namaSekolah()]);
+			await simpan(path, await analisisWorkbookBytes(Excel, data, target, sekolah));
+			const sisa = data.pendingCount ? ` ${data.pendingCount} siswa belum selesai dan tidak ikut dihitung.` : "";
+			selesai(`File disimpan di ${path}.${sisa}`);
+		} catch (error) {
+			reportError("exportAnalisisXlsx", error);
+		}
+	};
+
+	// Satu file .xlsx per kelas + mapel + jenis, dikumpulkan dalam satu .zip.
+	const exportAnalisisZip = async (defaultFilename: string, targets: TargetAnalisis[]) => {
+		try {
+			const daftar = (await Promise.all(targets.map(async (t) => ({ t, data: await ambilAnalisis(t) })))).filter((x) => x.data.sessions.length);
+			if (!daftar.length) return belumAdaAnalisis();
+			const path = await saveDialog({ defaultPath: defaultFilename, filters: [{ name: "Zip", extensions: ["zip"] }] });
+			if (!path) return;
+
+			const [Excel, sekolah, { default: JSZip }] = await Promise.all([muatExcel(), namaSekolah(), import("jszip")]);
+			const zip = new JSZip();
+			for (const { t, data } of daftar) {
+				zip.file(`${safeName(`Analisis Kelas ${t.class} ${t.subject} ${t.jenis}`)}.xlsx`, await analisisWorkbookBytes(Excel, data, t, sekolah));
+			}
+			await simpan(path, await zip.generateAsync({ type: "uint8array" }));
+			const dilewati = targets.length - daftar.length;
+			selesai(`${daftar.length} file disimpan dalam ${path}${dilewati ? ` (${dilewati} ujian dilewati karena belum ada yang mengumpulkan PG)` : ""}.`);
+		} catch (error) {
+			reportError("exportAnalisisZip", error);
+		}
+	};
+
+	return { exportOneXlsx, exportZipOfXlsx, exportStudentDetailXlsx, exportStudentDetailZip, exportAnalisisXlsx, exportAnalisisZip, safeName };
 };

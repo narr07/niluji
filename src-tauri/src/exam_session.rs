@@ -1117,6 +1117,167 @@ pub fn analytics(db: &Db, class: Option<String>, subject_id: i64, jenis: Option<
 	Ok(AnalyticsResponse { question_stats, student_stats })
 }
 
+// ---------- Data mentah untuk export Analisis Butir Soal ----------
+// Statistiknya (tingkat kesukaran, daya beda, pengecoh, reliabilitas) dihitung di frontend
+// (app/utils/analisisSoal.ts) supaya rumusnya bisa diuji bersama file Excel-nya.
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAnalysisSession {
+	pub session_id: i64,
+	pub student_name: String,
+	pub student_nisn: String,
+	pub rombel: Option<String>,
+	pub class: Option<String>,
+	pub subject: String,
+	pub jenis: Option<String>,
+	pub exam_title: String,
+	pub submitted: bool
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAnalysisOption {
+	pub key: String,
+	pub text: String
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAnalysisQuestion {
+	pub question_id: i64,
+	pub question_text: String,
+	pub question_type: String,
+	pub answer_key: Option<String>,
+	pub max_score: f64,
+	pub options: Vec<ItemAnalysisOption>
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAnalysisAnswer {
+	pub session_id: i64,
+	pub question_id: i64,
+	// Huruf pilihan siswa (huruf besar) untuk PG; esai hanya ditandai `answered`.
+	pub answer: Option<String>,
+	pub answered: bool,
+	pub correct: bool,
+	pub essay_score: Option<f64>
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAnalysisData {
+	pub sessions: Vec<ItemAnalysisSession>,
+	pub questions: Vec<ItemAnalysisQuestion>,
+	pub answers: Vec<ItemAnalysisAnswer>,
+	// Peserta yang belum mengumpulkan PG; tidak ikut dihitung.
+	pub pending_count: i64
+}
+
+// Hanya sesi yang PG-nya sudah dikumpulkan, sama seperti tab Analisis Soal. Kunci dinilai per
+// sesi dari salinan soal sesi itu, sama seperti penilaian.
+pub fn item_analysis_data(db: &Db, class: Option<String>, subject_id: i64, jenis: Option<String>) -> Result<ItemAnalysisData, String> {
+	let conn = db.lock().unwrap();
+	let filter = "e.subject_id = ?1 AND (?2 IS NULL OR e.class = ?2) AND (?3 IS NULL OR e.jenis = ?3)";
+
+	let mut stmt = conn
+		.prepare(&format!(
+			"SELECT es.id, es.student_name, es.student_nisn, st.rombel, e.class, s.name, e.jenis, e.title, es.submitted_at IS NOT NULL
+			 FROM exam_sessions es
+			 JOIN exams e ON e.id = es.exam_id
+			 JOIN subjects s ON s.id = e.subject_id
+			 LEFT JOIN students st ON st.nisn = es.student_nisn
+			 WHERE {filter} AND es.pg_submitted_at IS NOT NULL
+			 ORDER BY es.student_name COLLATE NOCASE, es.id"
+		))
+		.map_err(|e| e.to_string())?;
+	let sessions = stmt
+		.query_map(params![subject_id, class, jenis], |r| {
+			Ok(ItemAnalysisSession {
+				session_id: r.get(0)?,
+				student_name: r.get(1)?,
+				student_nisn: r.get(2)?,
+				rombel: r.get::<_, Option<String>>(3)?.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+				class: r.get(4)?,
+				subject: r.get(5)?,
+				jenis: r.get(6)?,
+				exam_title: r.get(7)?,
+				submitted: r.get(8)?
+			})
+		})
+		.map_err(|e| e.to_string())?
+		.collect::<Result<Vec<_>, _>>()
+		.map_err(|e| e.to_string())?;
+
+	let pending_count: i64 = conn
+		.query_row(
+			&format!("SELECT COUNT(*) FROM exam_sessions es JOIN exams e ON e.id = es.exam_id WHERE {filter} AND es.pg_submitted_at IS NULL"),
+			params![subject_id, class, jenis],
+			|r| r.get(0)
+		)
+		.map_err(|e| e.to_string())?;
+
+	let mut stmt = conn
+		.prepare(&format!(
+			"SELECT q.session_id, q.question_id, q.question_text, q.question_type, q.answer_key,
+			        CASE WHEN q.question_type = 'essay' THEN COALESCE(e.essay_max, q.score) ELSE q.score END,
+			        q.options_json, a.option_key, a.essay_score
+			 FROM exam_session_questions q
+			 JOIN exam_sessions es ON es.id = q.session_id
+			 JOIN exams e ON e.id = es.exam_id
+			 LEFT JOIN exam_answers a ON a.session_id = q.session_id AND a.question_id = q.question_id
+			 WHERE {filter} AND es.pg_submitted_at IS NOT NULL
+			 ORDER BY q.session_id, q.position"
+		))
+		.map_err(|e| e.to_string())?;
+	#[allow(clippy::type_complexity)]
+	let rows: Vec<(i64, i64, String, String, Option<String>, f64, String, Option<String>, Option<f64>)> = stmt
+		.query_map(params![subject_id, class, jenis], |r| {
+			Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
+		})
+		.map_err(|e| e.to_string())?
+		.collect::<Result<_, _>>()
+		.map_err(|e| e.to_string())?;
+
+	let mut questions: Vec<ItemAnalysisQuestion> = Vec::new();
+	let mut seen = std::collections::HashSet::new();
+	let mut answers = Vec::with_capacity(rows.len());
+	for (session_id, question_id, text, question_type, answer_key, max_score, options_json, given, essay_score) in rows {
+		let is_essay = question_type == "essay";
+		let given = given.map(|g| g.trim().to_string()).filter(|g| !g.is_empty());
+		let key = answer_key.as_deref().map(str::trim).unwrap_or_default();
+		let correct = !is_essay && !key.is_empty() && given.as_deref().is_some_and(|g| g.eq_ignore_ascii_case(key));
+		answers.push(ItemAnalysisAnswer {
+			session_id,
+			question_id,
+			answer: if is_essay { None } else { given.as_deref().map(str::to_uppercase) },
+			answered: given.is_some(),
+			correct,
+			essay_score: if is_essay { essay_score } else { None }
+		});
+		if seen.insert(question_id) {
+			let options = serde_json::from_str::<Vec<OptionView>>(&options_json)
+				.unwrap_or_default()
+				.into_iter()
+				.map(|o| ItemAnalysisOption { key: o.key.trim().to_uppercase(), text: o.text })
+				.collect();
+			questions.push(ItemAnalysisQuestion {
+				question_id,
+				question_text: text,
+				question_type,
+				answer_key: answer_key.map(|k| k.trim().to_uppercase()).filter(|k| !k.is_empty()),
+				max_score,
+				options
+			});
+		}
+	}
+	// Urutan soal tanpa acak: PG dulu lalu esai, masing-masing menurut id (lihat create_session).
+	questions.sort_by_key(|q| (q.question_type == "essay", q.question_id));
+
+	Ok(ItemAnalysisData { sessions, questions, answers, pending_count })
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnswerResponse {
@@ -1836,6 +1997,36 @@ mod tests {
 		answer(&f.db, reopened.session_id, &reopened.session_token, f.q1, "A", None).unwrap();
 		assert_eq!(finalize_expired(&f.db).unwrap(), 0);
 		assert!(!list_sessions(&f.db).unwrap()[0].auto_submitted);
+	}
+
+	#[test]
+	fn item_analysis_data_lists_submitted_sessions_with_rombel_and_ordered_questions() {
+		let f = setup();
+		let essay = add_essay(&f, 10.0);
+		f.db.lock().unwrap().execute("UPDATE students SET rombel = ' VIA ' WHERE nisn = '111'", []).unwrap();
+		let joined = join_a(&f);
+		let other = join(&f.db, "TOK123", "222", None, Some("device-B")).unwrap();
+		answer(&f.db, joined.session_id, &joined.session_token, f.q1, "b", None).unwrap();
+		submit_pg(&f.db, joined.session_id, &joined.session_token).unwrap();
+
+		let data = item_analysis_data(&f.db, None, f.subject_id, None).unwrap();
+		assert_eq!(data.pending_count, 1, "siswa yang belum mengumpulkan PG tidak dihitung");
+		assert_eq!(data.sessions.len(), 1);
+		assert_eq!(data.sessions[0].rombel.as_deref(), Some("VIA"));
+		assert_eq!(data.sessions[0].subject, "Test Subject");
+
+		let ids: Vec<i64> = data.questions.iter().map(|q| q.question_id).collect();
+		assert_eq!(ids, vec![f.q1, essay], "PG dulu, lalu esai");
+		assert_eq!(data.questions[0].answer_key.as_deref(), Some("A"));
+		assert_eq!(data.questions[0].options.iter().map(|o| o.key.as_str()).collect::<Vec<_>>(), vec!["A", "B"]);
+		assert_eq!(data.questions[1].max_score, 10.0);
+
+		let pg = data.answers.iter().find(|a| a.question_id == f.q1).unwrap();
+		assert_eq!(pg.answer.as_deref(), Some("B"));
+		assert!(pg.answered && !pg.correct);
+		let es = data.answers.iter().find(|a| a.question_id == essay).unwrap();
+		assert!(!es.answered && es.answer.is_none() && es.essay_score.is_none());
+		assert!(data.answers.iter().all(|a| a.session_id != other.session_id));
 	}
 
 	#[test]
