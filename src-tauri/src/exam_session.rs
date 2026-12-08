@@ -1876,6 +1876,12 @@ mod tests {
 		assert_eq!(listed[0].answered_count, 2);
 		assert_eq!(listed[0].pg_total, 1);
 		assert_eq!(listed[0].pg_answered, 1);
+
+		// Guru mengubah bobot sesudah semua siswa selesai: 40% PG, 60% esai. Nilai akhir dihitung
+		// ulang dari nilai PG dan esai yang sudah ada, tanpa siswa mengerjakan ulang.
+		set_weight(&f, 40.0);
+		assert_eq!(session_detail(&f.db, joined.session_id).unwrap().final_score.map(|v| v.round()), Some(88.0));
+		assert_eq!(list_sessions(&f.db).unwrap()[0].final_score.map(|v| v.round()), Some(88.0));
 	}
 
 	#[test]

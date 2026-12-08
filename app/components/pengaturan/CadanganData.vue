@@ -129,5 +129,7 @@
 				Pulihkan
 			</UButton>
 		</div>
+
+		<PengaturanPindahLaptop @selesai="loadBackups" />
 	</UPageCard>
 </template>

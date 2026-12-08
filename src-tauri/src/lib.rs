@@ -10,10 +10,12 @@ mod bank_soal;
 mod db;
 mod exam_session;
 mod exams;
+mod gabung;
 mod export;
 mod import;
 mod kelas;
 mod pantau;
+mod pindah;
 mod paket_sekolah;
 mod rate_limit;
 mod reset;
@@ -547,6 +549,58 @@ async fn restore_backup(file_name: String, db: tauri::State<'_, db::Db>, data_di
 	backup::restore_backup(&db, &data_dir.0, &file_name)
 }
 
+// Gabung hasil ujian dari database NILUJI laptop lain (lihat gabung.rs). Pratinjau tidak menulis apa pun.
+#[tauri::command]
+async fn gabung_hasil_rencana(
+	path: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<gabung::HasilGabung, String> {
+	gabung::rencana(&db, &data_dir.0, &uploads_dir.0, &path)
+}
+
+#[tauri::command]
+async fn gabung_hasil(
+	path: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<gabung::HasilGabung, String> {
+	gabung::gabungkan(&db, &data_dir.0, &uploads_dir.0, &path)
+}
+
+// Pindah laptop lewat satu file .niluji (lihat pindah.rs).
+#[tauri::command]
+async fn pindah_nama_file(db: tauri::State<'_, db::Db>) -> Result<String, String> {
+	pindah::nama_file(&db)
+}
+
+#[tauri::command]
+async fn pindah_simpan(
+	path: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<pindah::FilePindahan, String> {
+	pindah::simpan(&db, &data_dir.0, &uploads_dir.0, &path)
+}
+
+#[tauri::command]
+async fn pindah_pulihkan(
+	path: String,
+	db: tauri::State<'_, db::Db>,
+	data_dir: tauri::State<'_, DataDir>,
+	uploads_dir: tauri::State<'_, UploadsDir>
+) -> Result<pindah::HasilPulihkan, String> {
+	pindah::pulihkan(&db, &data_dir.0, &uploads_dir.0, &path)
+}
+
+#[tauri::command]
+async fn pindah_tampilkan(path: String) -> Result<(), String> {
+	pindah::tampilkan_di_folder(&path)
+}
+
 #[tauri::command]
 async fn reset_summary(db: tauri::State<'_, db::Db>) -> Result<reset::ResetSummary, String> {
 	reset::summary(&db)
@@ -865,6 +919,12 @@ pub fn run() {
 			backup_now,
 			list_backups,
 			restore_backup,
+			gabung_hasil_rencana,
+			gabung_hasil,
+			pindah_nama_file,
+			pindah_simpan,
+			pindah_pulihkan,
+			pindah_tampilkan,
 			reset_summary,
 			reset_all_data,
 			load_image_data_url,

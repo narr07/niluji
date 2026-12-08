@@ -33,7 +33,7 @@ fn now_secs() -> i64 {
 }
 
 // Tanggal UTC YYYY-MM-DD dari jumlah detik Unix (algoritma civil-from-days).
-fn date_stamp(unix_seconds: i64) -> String {
+pub(crate) fn date_stamp(unix_seconds: i64) -> String {
 	let z = unix_seconds.div_euclid(86_400) + 719_468;
 	let era = z.div_euclid(146_097);
 	let doe = z.rem_euclid(146_097);
@@ -48,7 +48,7 @@ fn date_stamp(unix_seconds: i64) -> String {
 
 // Ditulis ke file sementara lalu diganti namanya, supaya kegagalan di tengah jalan tidak merusak
 // backup yang sudah ada. Kunci database dilepas segera sesudah salinan selesai.
-fn write_backup(db: &Db, dest_path: &Path) -> Result<(), String> {
+pub(crate) fn write_backup(db: &Db, dest_path: &Path) -> Result<(), String> {
 	let temp_path = dest_path.with_extension("tmp");
 	let _ = std::fs::remove_file(&temp_path);
 	{

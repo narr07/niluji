@@ -161,6 +161,10 @@
 		if (weight <= 0) return "Nilai akhir hanya dari esai, PG tidak dihitung.";
 		return `Esai ${100 - weight}% bila ada soal esai.`;
 	});
+	// Nilai akhir tidak disimpan, selalu dihitung dari nilai PG, nilai esai, dan bobot ini.
+	const pgWeightHint = computed(() => (props.editingExam
+		? `${pgWeightDescription.value} Boleh diubah walau siswa sudah selesai: Nilai Akhir semua siswa langsung dihitung ulang.`
+		: pgWeightDescription.value));
 
 	const onJenisSelected = (value: string | undefined) => {
 		form.jenis = value;
@@ -331,7 +335,7 @@
 			<UInputNumber v-model="form.duration" :min="1" class="w-full" />
 		</UFormField>
 
-		<UFormField label="Bobot Nilai PG (%)" :description="pgWeightDescription">
+		<UFormField label="Bobot Nilai PG (%)" :description="pgWeightHint">
 			<UInputNumber
 				v-model="form.pgWeight"
 				:min="0"
