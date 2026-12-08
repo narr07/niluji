@@ -1,5 +1,13 @@
 # Catatan Perubahan
 
+## v1.13.0 (2026-12-08)
+
+Rilis ini untuk sekolah yang harus memindahkan kelas ke laptop lain di tengah minggu ujian, tanpa kehilangan hasil ujian.
+
+- **Simpan untuk pindah laptop** (Pengaturan › Backup & Reset). Semua data dan gambar soal disimpan dalam satu file `NILUJI pindahan - <sekolah> - <tanggal>` di flashdisk, dengan panduan langkah dan tombol **Tampilkan di folder**. Guru tidak perlu mencari folder data aplikasi.
+- **Ambil dari laptop lain.** Laptop yang belum dipakai menerima semua data dari file. Laptop yang sudah dipakai kelas lain cukup **digabungkan hasil ujiannya**: jawaban, nilai, nilai esai, dan riwayat keluar halaman ditambahkan tanpa mengubah data yang sudah ada. Pratinjau menunjukkan apa yang ditambahkan dan ujian mana yang dilewati beserta alasannya; cadangan dibuat otomatis lebih dulu.
+- **Bobot PG dan esai boleh diubah setelah ujian selesai.** Ubah Bobot Nilai PG di Kelola Ujian (mis. 70% menjadi 40%), Nilai Akhir semua siswa langsung dihitung ulang.
+
 ## v1.12.0 (2026-12-07)
 
 Rilis ini membantu guru menilai mutu soal setelah ujian: soal mana yang terlalu mudah atau sulit, mana yang membedakan siswa pintar dan kurang, dan mana yang kuncinya kemungkinan salah.

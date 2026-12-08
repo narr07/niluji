@@ -9,10 +9,22 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Pindah Laptop & Gabung Hasil Ujian",
+			date: "2026-12-08",
+			badge: "v1.13.0",
+			badgeColor: "success",
+			perubahan: [
+				"Simpan untuk pindah laptop: semua data dan gambar soal dalam satu file NILUJI pindahan di flashdisk, lengkap dengan panduan langkah.",
+				"Ambil dari laptop lain: laptop kosong menerima semua data, laptop yang sudah dipakai kelas lain cukup digabungkan hasil ujiannya tanpa menimpa data.",
+				"Pratinjau sebelum menggabungkan, cadangan otomatis, dan menggabungkan file yang sama dua kali tidak menggandakan hasil.",
+				"Bobot PG dan esai boleh diubah setelah ujian selesai; Nilai Akhir semua siswa dihitung ulang."
+			]
+		},
+		{
 			title: "Analisis Butir Soal & Export Excel",
 			date: "2026-12-07",
 			badge: "v1.12.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Tab Analisis Soal menampilkan tingkat kesukaran, daya beda, reliabilitas KR-20, dan keputusan per soal, dengan saringan Perlu perhatian.",
 				"Peringatan bila kunci soal kemungkinan salah, lengkap dengan saran Nilai Ulang setelah kunci dibetulkan.",
