@@ -42,6 +42,11 @@ sleep 10
 adb exec-out screencap -p > "$HASIL/01-dibuka.png"
 adb shell dumpsys meminfo "$PAKET" > "$HASIL/meminfo-dibuka.txt"
 
+# Tangkapan layar semua halaman di empat ukuran (PRD 8.4), lewat DevTools WebView build debug.
+PID=$(adb shell pidof "$PAKET" | tr -d '')
+adb forward tcp:9222 "localabstract:webview_devtools_remote_$PID"
+bun scripts/uji-android-tangkap.ts "$HASIL/layar" || echo "Tangkapan layar halaman gagal; uji lain tetap dilanjutkan."
+
 # Layar mati dan aplikasi di latar: server harus tetap menjawab.
 adb shell input keyevent KEYCODE_HOME
 adb shell input keyevent KEYCODE_SLEEP

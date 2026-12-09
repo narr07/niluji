@@ -75,8 +75,10 @@
 			color="success"
 			variant="soft"
 			icon="i-lucide-qr-code"
-			class="font-mono shrink-0 whitespace-nowrap">
-			{{ label || "QR Akses Ujian" }}
+			class="font-mono shrink-0 whitespace-nowrap"
+			:aria-label="label || 'QR Akses Ujian'">
+			<!-- Di HP hanya ikon QR; alamat lengkap tetap tampil di isi Dashboard dan di dalam QR. -->
+			<span class="hidden sm:inline">{{ label || "QR Akses Ujian" }}</span>
 		</UButton>
 
 		<template #footer>

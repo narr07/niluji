@@ -230,7 +230,7 @@
 							v-model="selectedIp"
 							:items="availableIps"
 							size="sm"
-							class="w-36 font-mono shrink-0"
+							class="w-32 sm:w-36 font-mono shrink-0"
 							aria-label="Pilih IP Jaringan" />
 
 						<DashboardAksesUjian :join-url="joinUrl" :label="serverDisplayLabel" />
