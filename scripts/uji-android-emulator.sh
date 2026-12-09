@@ -34,7 +34,7 @@ echo "Server menjawab."
 
 curl -fsS http://127.0.0.1:18080/api/health | tee "$HASIL/health.json"
 echo
-curl -fsS http://127.0.0.1:18080/cbt -o "$HASIL/cbt.html"
+curl -fsSL http://127.0.0.1:18080/cbt -o "$HASIL/cbt.html"
 grep -qi "<html" "$HASIL/cbt.html"
 echo "Halaman /cbt tersaji ($(wc -c < "$HASIL/cbt.html") byte)."
 
