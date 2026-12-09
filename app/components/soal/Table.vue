@@ -58,6 +58,9 @@
 		selected.value = [];
 	};
 
+	// HP tegak: daftar kartu.
+	const sempit = useLayarSempit();
+
 	const columns = [
 		{ id: "select", header: "", enableSorting: false },
 		{
@@ -133,7 +136,76 @@
 			</p>
 		</div>
 
+		<div v-if="sempit" class="flex flex-col gap-2">
+			<template v-if="loading && !filteredQuestions.length">
+				<USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
+			</template>
+			<div v-else-if="!filteredQuestions.length" class="flex flex-col items-center gap-2 py-10 text-center text-muted">
+				<UIcon name="i-lucide-inbox" class="size-6" />
+				<span>Belum ada soal di paket ini. Ketuk Tambah Soal atau Import Soal di atas.</span>
+			</div>
+			<UCheckbox
+				v-else
+				class="px-1"
+				:model-value="allSelected"
+				:indeterminate="someSelected"
+				label="Pilih semua"
+				@update:model-value="(v) => toggleAll(v === true)" />
+			<UCard v-for="(q, i) in filteredQuestions" :key="q.id" :ui="{ body: 'flex items-start gap-3 p-3 sm:p-3' }">
+				<UCheckbox
+					class="pt-0.5"
+					:model-value="selected.includes(q.id)"
+					:aria-label="`Pilih soal ${i + 1}`"
+					@update:model-value="(v) => toggleOne(q.id, v === true)" />
+				<div class="min-w-0 flex-1">
+					<div class="flex items-center gap-1.5 text-xs text-muted">
+						<span class="font-medium text-highlighted">{{ i + 1 }}.</span>
+						<UBadge :color="q.questionType === 'essay' ? 'warning' : 'primary'" variant="subtle" size="sm">
+							{{ q.questionType === "essay" ? "Esai" : "PG" }}
+						</UBadge>
+						<UIcon
+							v-if="q.image"
+							name="i-lucide-image"
+							class="size-4 text-primary"
+							title="Soal ini punya gambar" />
+						<span class="flex-1" />
+						<span v-if="q.questionType !== 'essay'">{{ q.optionCount }} opsi ·</span>
+						<span>Skor {{ q.score }}</span>
+					</div>
+					<p class="mt-1 line-clamp-3 text-sm text-default">
+						{{ stripSoalMarkdown(q.questionText) }}
+					</p>
+					<div class="mt-2 flex justify-end gap-1">
+						<UButton
+							size="sm"
+							variant="soft"
+							color="neutral"
+							icon="i-lucide-eye"
+							@click="emit('preview', q.id)">
+							Lihat
+						</UButton>
+						<UButton
+							size="sm"
+							variant="soft"
+							color="neutral"
+							icon="i-lucide-pencil"
+							@click="emit('edit', q.id)">
+							Edit
+						</UButton>
+						<UButton
+							size="sm"
+							variant="soft"
+							color="error"
+							icon="i-lucide-trash-2"
+							aria-label="Hapus"
+							@click="emit('delete', q)" />
+					</div>
+				</div>
+			</UCard>
+		</div>
+
 		<UTable
+			v-else
 			:data="filteredQuestions"
 			:columns="columns"
 			:loading="loading"

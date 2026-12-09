@@ -50,6 +50,13 @@ const terapkanKelas = (aktif: boolean) => {
 	if (typeof document === "undefined") return;
 	document.documentElement.classList.toggle("mode-ringan", aktif);
 	document.documentElement.classList.toggle("niluji-android", isAndroidApp());
+	// Di aplikasi Android, keyboard layar mengecilkan halaman supaya isian yang diketik tidak tertutup.
+	// Halaman ujian siswa (/cbt di browser siswa) tidak terkena, karena itu bukan aplikasi Android.
+	if (isAndroidApp()) {
+		document.querySelectorAll<HTMLMetaElement>("meta[name=viewport]").forEach((m) => {
+			if (!m.content.includes("interactive-widget")) m.content += ", interactive-widget=resizes-content";
+		});
+	}
 };
 
 export const usePerangkat = () => {
@@ -148,3 +155,9 @@ export const usePolling = (
 
 	return { mulai, berhenti, sekarang: jalankan };
 };
+
+/**
+ * Layar sempit (HP tegak, < 768 px): tabel diganti daftar kartu supaya tidak perlu geser ke samping.
+ * IFP, tablet mendatar, dan laptop tetap memakai tabel.
+ */
+export const useLayarSempit = () => useMediaQuery("(max-width: 767px)");

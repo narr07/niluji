@@ -52,6 +52,10 @@
 
 	const sorting = ref([{ id: "name", desc: false }]);
 
+	// HP tegak: daftar kartu, diurutkan menurut nama seperti tabel.
+	const sempit = useLayarSempit();
+	const urutNama = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name, "id")));
+
 	const classColumns = computed<TableColumn<StudentRecord>[]>(() => {
 		const cols: TableColumn<StudentRecord>[] = [];
 		if (props.showClass) {
@@ -143,7 +147,62 @@
 			</UCard>
 		</Transition>
 
+		<div v-if="sempit" class="flex flex-col gap-2">
+			<div v-if="students.length" class="flex items-center gap-2 px-1">
+				<UCheckbox
+					:model-value="allSelected"
+					:indeterminate="someSelected"
+					label="Pilih semua"
+					@update:model-value="(v) => toggleAll(v === true)" />
+			</div>
+			<div v-else class="text-center py-10 text-muted">
+				{{ showClass ? "Semua siswa sudah berada di kelas terdaftar." : "Belum ada siswa di kelas ini." }}
+			</div>
+			<UCard v-for="s in urutNama" :key="s.id" :ui="{ body: 'flex items-start gap-3 p-3 sm:p-3' }">
+				<UCheckbox
+					class="pt-0.5"
+					:model-value="selected.includes(s.id)"
+					:aria-label="`Pilih ${s.name}`"
+					@update:model-value="(v) => toggleOne(s.id, v === true)" />
+				<div class="min-w-0 flex-1">
+					<p class="font-medium text-highlighted">
+						{{ s.name }}
+					</p>
+					<p class="text-xs text-dimmed">
+						NISN {{ s.nisn }}
+						<template v-if="showClass">
+							· Kelas {{ s.class || "(kosong)" }}
+						</template>
+						<template v-if="s.rombel?.trim()">
+							· Rombel {{ s.rombel }}
+						</template>
+					</p>
+					<div class="mt-2 flex items-center gap-2">
+						<UBadge color="neutral" variant="subtle" class="font-mono tracking-wider">
+							PIN {{ s.pin || "-" }}
+						</UBadge>
+						<span class="flex-1" />
+						<UButton
+							size="sm"
+							variant="soft"
+							icon="lucide:pencil"
+							@click="emit('edit', s)">
+							Edit
+						</UButton>
+						<UButton
+							size="sm"
+							variant="soft"
+							color="error"
+							icon="lucide:trash-2"
+							aria-label="Hapus"
+							@click="emit('delete', s)" />
+					</div>
+				</div>
+			</UCard>
+		</div>
+
 		<UTable
+			v-else
 			v-model:sorting="sorting"
 			:data="students"
 			:columns="columns"

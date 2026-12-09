@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 	import type { TableColumn } from "@nuxt/ui";
 	import { invoke } from "@tauri-apps/api/core";
+	import { createReusableTemplate } from "@vueuse/core";
 	import { h, resolveComponent } from "vue";
 
 	// Pantau Langsung: daftar ringkas siswa yang sedang ujian, dan "layar siswa" untuk melihat soal
@@ -353,6 +354,34 @@
 
 	// ---------- Tabel siswa ----------
 
+	type WarnaAksi = "info" | "warning" | "success" | "error";
+	// Satu daftar aksi untuk baris tabel (layar lebar) dan menu kartu (HP).
+	const aksiPeserta = (p: PesertaLive): { label: string, icon: string, color: WarnaAksi, onSelect: () => void }[] => [
+		...(!p.submittedAt || p.autoSubmitted
+			? [{ label: p.autoSubmitted ? "Buka lagi dengan tambahan 10 menit" : "Tambah waktu +10 menit", icon: "i-lucide-clock-plus", color: "info" as const, onSelect: () => tambahWaktu(p) }]
+			: []),
+		...(!p.submittedAt && p.deviceLocked
+			? [{ label: "Buka kunci perangkat (pindah HP/PC)", icon: "i-lucide-smartphone", color: "warning" as const, onSelect: () => bukaKunciPerangkat(p) }]
+			: []),
+		...(!p.submittedAt
+			? [{ label: "Paksa selesai & kumpulkan", icon: "i-lucide-check-square", color: "success" as const, onSelect: () => paksaKumpulkan(p) }]
+			: []),
+		{ label: "Reset: hapus jawaban, siswa mengerjakan ulang dari awal", icon: "i-lucide-rotate-ccw", color: "error", onSelect: () => resetUlang(p) }
+	];
+
+	// HP tegak: siswa tampil sebagai kartu, dan layar siswa dibuka di panel geser.
+	const sempit = useLayarSempit();
+	const [DefineIsiLayar, IsiLayar] = createReusableTemplate();
+	const layarHpTerbuka = computed({
+		get: () => sempit.value && sesiDipilih.value !== null,
+		set: (buka: boolean) => {
+			if (buka) return;
+			sesiDipilih.value = null;
+			layar.value = null;
+		}
+	});
+	const teksDibuka = (p: PesertaLive) => p.sedangDibuka ? labelNomor(p.sedangDibuka) : p.pgSubmittedAt ? "Esai" : "-";
+
 	const UBadge = resolveComponent("UBadge");
 	const UButton = resolveComponent("UButton");
 	const UTooltip = resolveComponent("UTooltip");
@@ -388,7 +417,7 @@
 			cell: ({ row }) => {
 				const p = row.original;
 				if (p.submittedAt) return h("span", { class: "text-dimmed" }, "-");
-				return h("span", { class: "font-mono text-sm" }, p.sedangDibuka ? labelNomor(p.sedangDibuka) : p.pgSubmittedAt ? "Esai" : "-");
+				return h("span", { class: "font-mono text-sm" }, teksDibuka(p));
 			}
 		},
 		{
@@ -415,30 +444,20 @@
 		{
 			id: "aksi",
 			header: "",
-			cell: ({ row }) => {
-				const p = row.original;
-				const mk = (icon: string, text: string, color: "info" | "warning" | "success" | "error", onClick: () => void) =>
-					h(UTooltip, { text }, () =>
+			cell: ({ row }) =>
+				h("div", { class: "flex justify-end gap-0.5" }, aksiPeserta(row.original).map((a) =>
+					h(UTooltip, { text: a.label }, () =>
 						h(UButton, {
 							size: "xs",
 							variant: "ghost",
-							color,
-							icon,
+							color: a.color,
+							icon: a.icon,
 							onClick: (e: Event) => {
 								// Tombol di dalam baris: jangan ikut memilih siswa.
 								e.stopPropagation();
-								onClick();
+								a.onSelect();
 							}
-						}));
-				return h("div", { class: "flex justify-end gap-0.5" }, [
-					!p.submittedAt || p.autoSubmitted
-						? mk("i-lucide-clock-plus", p.autoSubmitted ? "Buka lagi dengan tambahan 10 menit" : "Tambah waktu +10 menit", "info", () => tambahWaktu(p))
-						: null,
-					!p.submittedAt && p.deviceLocked ? mk("i-lucide-smartphone", "Buka kunci perangkat (pindah HP/PC)", "warning", () => bukaKunciPerangkat(p)) : null,
-					!p.submittedAt ? mk("i-lucide-check-square", "Paksa selesai & kumpulkan", "success", () => paksaKumpulkan(p)) : null,
-					mk("i-lucide-rotate-ccw", "Reset: hapus jawaban, siswa mengerjakan ulang dari awal", "error", () => resetUlang(p))
-				]);
-			}
+						}))))
 		}
 	];
 
@@ -480,7 +499,16 @@
 						:items="examItems"
 						placeholder="Pilih ujian"
 						icon="lucide:calendar-clock"
-						class="w-72" />
+						class="w-40 sm:w-72" />
+					<UButton
+						v-if="examId"
+						:to="{ path: '/tayang', query: { ujian: String(examId) } }"
+						icon="i-lucide-presentation"
+						color="neutral"
+						variant="soft"
+						aria-label="Mode Tayang">
+						<span class="hidden sm:inline">Mode Tayang</span>
+					</UButton>
 				</template>
 			</UDashboardNavbar>
 
@@ -536,6 +564,192 @@
 		</template>
 
 		<template #body>
+			<DefineIsiLayar>
+				<UEmpty
+					v-if="!sesiDipilih"
+					icon="lucide:mouse-pointer-click"
+					title="Klik nama siswa di daftar"
+					description="Soal tampil persis seperti di layar siswa itu: nomor dan urutan pilihannya sudah sesuai acakan siswa."
+					variant="naked" />
+				<UAlert
+					v-else-if="layarError"
+					color="error"
+					variant="subtle"
+					icon="lucide:alert-circle"
+					:title="layarError" />
+				<USkeleton v-else-if="!layar" class="h-64 w-full" />
+
+				<template v-else>
+					<UInput
+						v-model="cariSoal"
+						icon="lucide:search"
+						placeholder="Cari kata di soal atau pilihan jawaban"
+						class="w-full">
+						<template v-if="cariSoal" #trailing>
+							<UButton
+								color="neutral"
+								variant="link"
+								size="sm"
+								icon="lucide:x"
+								aria-label="Hapus pencarian"
+								@click="cariSoal = ''" />
+						</template>
+					</UInput>
+
+					<div v-if="cariSoal.trim().length >= 2" class="rounded-md border border-default divide-y divide-default max-h-56 overflow-y-auto">
+						<p v-if="!hasilCari.length" class="p-3 text-sm text-muted">
+							Tidak ada soal atau pilihan yang memuat kata itu.
+						</p>
+						<UButton
+							v-for="(r, i) in hasilCari"
+							:key="i"
+							color="neutral"
+							variant="ghost"
+							class="w-full rounded-none justify-start text-left items-start"
+							@click="pilihHasil(r.questionId)">
+							<div class="min-w-0 text-sm">
+								<p class="font-semibold text-highlighted">
+									{{ r.label }} <span class="font-normal text-muted">· {{ r.tempat }}</span>
+								</p>
+								<p class="text-muted truncate">
+									{{ r.teks.awal }}<mark class="bg-warning/30 text-highlighted rounded-sm">{{ r.teks.cocok }}</mark>{{ r.teks.akhir }}
+								</p>
+							</div>
+						</UButton>
+					</div>
+
+					<div class="flex flex-wrap items-center gap-1">
+						<UBadge
+							v-if="pesertaDipilih"
+							:color="STATUS[statusOf(pesertaDipilih)].color"
+							variant="subtle"
+							:icon="STATUS[statusOf(pesertaDipilih)].icon">
+							{{ kehadiran(pesertaDipilih)?.text ?? STATUS[statusOf(pesertaDipilih)].label }}
+						</UBadge>
+						<template v-if="layar.currentQuestionId && !layar.submittedAt">
+							<UBadge
+								v-if="ikutiSiswa"
+								color="info"
+								variant="outline"
+								icon="i-lucide-locate-fixed">
+								Mengikuti soal yang dibuka siswa
+							</UBadge>
+							<UButton
+								v-else
+								size="xs"
+								variant="soft"
+								icon="lucide:locate-fixed"
+								@click="ikuti">
+								Ikuti soal yang dibuka siswa
+							</UButton>
+						</template>
+					</div>
+
+					<!-- Panel nomor seperti di layar siswa. Tombol nomor ini sengaja elemen biasa:
+					     Nuxt UI tidak punya komponen grid nomor yang sepadat ini. -->
+					<div v-for="b in bagianSoal" :key="b.label" class="flex items-start gap-2">
+						<span class="text-xs text-dimmed w-7 pt-1.5 shrink-0">{{ b.label }}</span>
+						<div class="flex flex-wrap gap-1">
+							<button
+								v-for="s in b.soal"
+								:key="s.questionId"
+								type="button"
+								:title="`${b.label} no. ${s.nomor}${s.jawaban ? ' · sudah dijawab' : ''}${s.ragu ? ' · ragu-ragu' : ''}${s.questionId === layar.currentQuestionId ? ' · sedang dibuka siswa' : ''}`"
+								class="size-7 rounded text-xs font-medium tabular-nums"
+								:class="[
+									s.ragu ? 'bg-warning text-inverted' : s.jawaban ? 'bg-primary text-inverted' : 'bg-elevated text-muted border border-default',
+									s.questionId === soalDilihat ? 'ring-2 ring-offset-1 ring-offset-default ring-inverted' : '',
+									s.questionId === layar.currentQuestionId && !layar.submittedAt ? 'outline-2 outline-dashed outline-info outline-offset-2' : ''
+								]"
+								@click="lihatSoal(s.questionId)">
+								{{ s.nomor }}
+							</button>
+						</div>
+					</div>
+
+					<UCard v-if="soalAktif" variant="subtle">
+						<template #header>
+							<div class="flex items-center justify-between gap-2 mb-2">
+								<span class="text-sm font-semibold text-highlighted">
+									Soal {{ soalAktif.essay ? "Esai" : "PG" }} no. {{ soalAktif.nomor }} dari {{ jumlahSejenis(soalAktif.essay) }}
+								</span>
+								<div class="flex items-center gap-1">
+									<UBadge
+										v-if="soalAktif.ragu"
+										color="warning"
+										variant="subtle"
+										size="sm"
+										icon="i-lucide-flag">
+										Ragu-ragu
+									</UBadge>
+									<UButton
+										size="xs"
+										color="neutral"
+										variant="ghost"
+										icon="lucide:chevron-left"
+										aria-label="Soal sebelumnya"
+										@click="geser(-1)" />
+									<UButton
+										size="xs"
+										color="neutral"
+										variant="ghost"
+										icon="lucide:chevron-right"
+										aria-label="Soal berikutnya"
+										@click="geser(1)" />
+								</div>
+							</div>
+							<!-- eslint-disable-next-line vue/no-v-html -->
+							<div class="text-sm" v-html="renderSoalMarkdown(soalAktif.questionText, soalAktif.image ? gambar[soalAktif.image] : undefined)" />
+						</template>
+						<img
+							v-if="soalAktif.image && gambar[soalAktif.image] && !hasSoalImagePlaceholder(soalAktif.questionText)"
+							:src="gambar[soalAktif.image]"
+							class="max-w-full rounded-md mb-3"
+							alt="">
+
+						<UTextarea
+							v-if="soalAktif.essay"
+							:model-value="soalAktif.jawaban ?? ''"
+							:rows="4"
+							placeholder="Siswa belum menulis jawaban."
+							disabled
+							class="w-full" />
+						<div v-else class="space-y-1.5">
+							<div
+								v-for="(opt, idx) in soalAktif.options"
+								:key="opt.key"
+								class="flex items-center justify-between gap-2 p-2 rounded-md border text-sm"
+								:class="opt.key === soalAktif.jawaban ? 'border-primary bg-primary/10' : 'border-default'">
+								<div class="flex items-center gap-2 min-w-0">
+									<span class="font-semibold w-4 shrink-0">{{ huruf(idx) }}.</span>
+									<span>{{ opt.text }}</span>
+									<img
+										v-if="opt.image && gambar[opt.image]"
+										:src="gambar[opt.image]"
+										class="h-10 rounded border border-default"
+										alt="">
+								</div>
+								<div class="flex gap-1 shrink-0">
+									<UBadge v-if="opt.key === soalAktif.jawaban" color="primary" size="xs">
+										Jawaban siswa
+									</UBadge>
+									<UBadge
+										v-if="tampilkanKunci && opt.key === soalAktif.kunci"
+										color="success"
+										variant="subtle"
+										size="xs">
+										Kunci
+									</UBadge>
+								</div>
+							</div>
+						</div>
+					</UCard>
+					<p class="text-xs text-muted">
+						Nomor dan huruf pilihan di sini sama dengan yang dilihat siswa ini. Kotak bergaris putus-putus adalah soal yang sedang dibuka siswa. Tampilan ini hanya untuk dilihat, tidak mengubah jawaban.
+					</p>
+				</template>
+			</DefineIsiLayar>
+
 			<UAlert
 				v-if="errorText"
 				color="error"
@@ -550,6 +764,90 @@
 				title="Belum ada ujian"
 				description="Buat jadwal ujian dulu di Kelola Ujian, lalu pantau siswanya di sini."
 				:actions="[{ label: 'Kelola Ujian', icon: 'lucide:calendar-plus', to: '/ujian' }]" />
+
+			<div v-else-if="data && sempit" class="flex flex-col gap-2">
+				<div v-if="!pesertaTampil.length" class="flex flex-col items-center gap-2 py-10 text-muted">
+					<UIcon name="i-lucide-users" class="size-6" />
+					<span>{{ data.peserta.length ? "Tidak ada siswa yang cocok." : "Belum ada siswa yang masuk ujian ini." }}</span>
+				</div>
+				<UCard v-for="p in pesertaTampil" :key="p.sessionId" :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }">
+					<div class="flex items-start gap-2">
+						<div class="min-w-0 flex-1">
+							<p class="truncate font-medium text-highlighted">
+								{{ p.studentName }}
+							</p>
+							<p class="font-mono text-xs text-dimmed">
+								{{ p.studentNisn }}
+							</p>
+						</div>
+						<div class="shrink-0 text-right">
+							<p
+								v-if="sisaDetik(p) !== null"
+								class="font-mono text-sm tabular-nums"
+								:class="(sisaDetik(p) ?? 0) <= 300 ? 'font-semibold text-error' : 'text-default'">
+								{{ formatSisa(sisaDetik(p) ?? 0) }}
+							</p>
+							<p v-else class="text-xs text-muted">
+								{{ p.autoSubmitted ? "otomatis" : "selesai" }}
+							</p>
+						</div>
+					</div>
+					<div class="flex flex-wrap items-center gap-1">
+						<UBadge
+							:color="STATUS[statusOf(p)].color"
+							:variant="STATUS[statusOf(p)].color === 'primary' || STATUS[statusOf(p)].color === 'success' ? 'subtle' : 'solid'"
+							size="sm"
+							:icon="STATUS[statusOf(p)].icon">
+							{{ kehadiran(p)?.text ?? STATUS[statusOf(p)].label }}
+						</UBadge>
+						<UBadge
+							v-if="p.leaveCount"
+							color="warning"
+							variant="outline"
+							size="sm"
+							icon="i-lucide-log-out">
+							Keluar {{ p.leaveCount }}×
+						</UBadge>
+					</div>
+					<div class="flex items-center gap-2">
+						<p class="flex-1 text-xs text-muted tabular-nums">
+							{{ p.answered }}/{{ p.total }} terjawab<span v-if="p.doubtful" class="text-warning"> · {{ p.doubtful }} ragu</span>
+							<template v-if="!p.submittedAt">
+								· buka {{ teksDibuka(p) }}
+							</template>
+						</p>
+						<UButton
+							size="sm"
+							variant="soft"
+							color="neutral"
+							icon="lucide:monitor"
+							@click="pilihSiswa(p.sessionId)">
+							Layar
+						</UButton>
+						<UDropdownMenu :items="[aksiPeserta(p)]" :content="{ align: 'end' }">
+							<UButton
+								size="sm"
+								variant="ghost"
+								color="neutral"
+								icon="i-lucide-ellipsis-vertical"
+								aria-label="Aksi lainnya" />
+						</UDropdownMenu>
+					</div>
+				</UCard>
+
+				<USlideover v-model:open="layarHpTerbuka" :title="layar ? `Layar ${layar.studentName}` : 'Layar siswa'">
+					<template #body>
+						<div class="space-y-3">
+							<USwitch
+								v-if="layar"
+								v-model="tampilkanKunci"
+								label="Tampilkan kunci"
+								size="sm" />
+							<IsiLayar />
+						</div>
+					</template>
+				</USlideover>
+			</div>
 
 			<div v-else-if="data" class="grid gap-4 xl:grid-cols-5 items-start">
 				<!-- Daftar siswa: klik baris untuk melihat layarnya. -->
@@ -587,189 +885,7 @@
 						</div>
 					</template>
 
-					<UEmpty
-						v-if="!sesiDipilih"
-						icon="lucide:mouse-pointer-click"
-						title="Klik nama siswa di daftar"
-						description="Soal tampil persis seperti di layar siswa itu: nomor dan urutan pilihannya sudah sesuai acakan siswa."
-						variant="naked" />
-					<UAlert
-						v-else-if="layarError"
-						color="error"
-						variant="subtle"
-						icon="lucide:alert-circle"
-						:title="layarError" />
-					<USkeleton v-else-if="!layar" class="h-64 w-full" />
-
-					<template v-else>
-						<UInput
-							v-model="cariSoal"
-							icon="lucide:search"
-							placeholder="Cari kata di soal atau pilihan jawaban"
-							class="w-full">
-							<template v-if="cariSoal" #trailing>
-								<UButton
-									color="neutral"
-									variant="link"
-									size="sm"
-									icon="lucide:x"
-									aria-label="Hapus pencarian"
-									@click="cariSoal = ''" />
-							</template>
-						</UInput>
-
-						<div v-if="cariSoal.trim().length >= 2" class="rounded-md border border-default divide-y divide-default max-h-56 overflow-y-auto">
-							<p v-if="!hasilCari.length" class="p-3 text-sm text-muted">
-								Tidak ada soal atau pilihan yang memuat kata itu.
-							</p>
-							<UButton
-								v-for="(r, i) in hasilCari"
-								:key="i"
-								color="neutral"
-								variant="ghost"
-								class="w-full rounded-none justify-start text-left items-start"
-								@click="pilihHasil(r.questionId)">
-								<div class="min-w-0 text-sm">
-									<p class="font-semibold text-highlighted">
-										{{ r.label }} <span class="font-normal text-muted">· {{ r.tempat }}</span>
-									</p>
-									<p class="text-muted truncate">
-										{{ r.teks.awal }}<mark class="bg-warning/30 text-highlighted rounded-sm">{{ r.teks.cocok }}</mark>{{ r.teks.akhir }}
-									</p>
-								</div>
-							</UButton>
-						</div>
-
-						<div class="flex flex-wrap items-center gap-1">
-							<UBadge
-								v-if="pesertaDipilih"
-								:color="STATUS[statusOf(pesertaDipilih)].color"
-								variant="subtle"
-								:icon="STATUS[statusOf(pesertaDipilih)].icon">
-								{{ kehadiran(pesertaDipilih)?.text ?? STATUS[statusOf(pesertaDipilih)].label }}
-							</UBadge>
-							<template v-if="layar.currentQuestionId && !layar.submittedAt">
-								<UBadge
-									v-if="ikutiSiswa"
-									color="info"
-									variant="outline"
-									icon="i-lucide-locate-fixed">
-									Mengikuti soal yang dibuka siswa
-								</UBadge>
-								<UButton
-									v-else
-									size="xs"
-									variant="soft"
-									icon="lucide:locate-fixed"
-									@click="ikuti">
-									Ikuti soal yang dibuka siswa
-								</UButton>
-							</template>
-						</div>
-
-						<!-- Panel nomor seperti di layar siswa. Tombol nomor ini sengaja elemen biasa:
-						     Nuxt UI tidak punya komponen grid nomor yang sepadat ini. -->
-						<div v-for="b in bagianSoal" :key="b.label" class="flex items-start gap-2">
-							<span class="text-xs text-dimmed w-7 pt-1.5 shrink-0">{{ b.label }}</span>
-							<div class="flex flex-wrap gap-1">
-								<button
-									v-for="s in b.soal"
-									:key="s.questionId"
-									type="button"
-									:title="`${b.label} no. ${s.nomor}${s.jawaban ? ' · sudah dijawab' : ''}${s.ragu ? ' · ragu-ragu' : ''}${s.questionId === layar.currentQuestionId ? ' · sedang dibuka siswa' : ''}`"
-									class="size-7 rounded text-xs font-medium tabular-nums"
-									:class="[
-										s.ragu ? 'bg-warning text-inverted' : s.jawaban ? 'bg-primary text-inverted' : 'bg-elevated text-muted border border-default',
-										s.questionId === soalDilihat ? 'ring-2 ring-offset-1 ring-offset-default ring-inverted' : '',
-										s.questionId === layar.currentQuestionId && !layar.submittedAt ? 'outline-2 outline-dashed outline-info outline-offset-2' : ''
-									]"
-									@click="lihatSoal(s.questionId)">
-									{{ s.nomor }}
-								</button>
-							</div>
-						</div>
-
-						<UCard v-if="soalAktif" variant="subtle">
-							<template #header>
-								<div class="flex items-center justify-between gap-2 mb-2">
-									<span class="text-sm font-semibold text-highlighted">
-										Soal {{ soalAktif.essay ? "Esai" : "PG" }} no. {{ soalAktif.nomor }} dari {{ jumlahSejenis(soalAktif.essay) }}
-									</span>
-									<div class="flex items-center gap-1">
-										<UBadge
-											v-if="soalAktif.ragu"
-											color="warning"
-											variant="subtle"
-											size="sm"
-											icon="i-lucide-flag">
-											Ragu-ragu
-										</UBadge>
-										<UButton
-											size="xs"
-											color="neutral"
-											variant="ghost"
-											icon="lucide:chevron-left"
-											aria-label="Soal sebelumnya"
-											@click="geser(-1)" />
-										<UButton
-											size="xs"
-											color="neutral"
-											variant="ghost"
-											icon="lucide:chevron-right"
-											aria-label="Soal berikutnya"
-											@click="geser(1)" />
-									</div>
-								</div>
-								<!-- eslint-disable-next-line vue/no-v-html -->
-								<div class="text-sm" v-html="renderSoalMarkdown(soalAktif.questionText, soalAktif.image ? gambar[soalAktif.image] : undefined)" />
-							</template>
-							<img
-								v-if="soalAktif.image && gambar[soalAktif.image] && !hasSoalImagePlaceholder(soalAktif.questionText)"
-								:src="gambar[soalAktif.image]"
-								class="max-w-full rounded-md mb-3"
-								alt="">
-
-							<UTextarea
-								v-if="soalAktif.essay"
-								:model-value="soalAktif.jawaban ?? ''"
-								:rows="4"
-								placeholder="Siswa belum menulis jawaban."
-								disabled
-								class="w-full" />
-							<div v-else class="space-y-1.5">
-								<div
-									v-for="(opt, idx) in soalAktif.options"
-									:key="opt.key"
-									class="flex items-center justify-between gap-2 p-2 rounded-md border text-sm"
-									:class="opt.key === soalAktif.jawaban ? 'border-primary bg-primary/10' : 'border-default'">
-									<div class="flex items-center gap-2 min-w-0">
-										<span class="font-semibold w-4 shrink-0">{{ huruf(idx) }}.</span>
-										<span>{{ opt.text }}</span>
-										<img
-											v-if="opt.image && gambar[opt.image]"
-											:src="gambar[opt.image]"
-											class="h-10 rounded border border-default"
-											alt="">
-									</div>
-									<div class="flex gap-1 shrink-0">
-										<UBadge v-if="opt.key === soalAktif.jawaban" color="primary" size="xs">
-											Jawaban siswa
-										</UBadge>
-										<UBadge
-											v-if="tampilkanKunci && opt.key === soalAktif.kunci"
-											color="success"
-											variant="subtle"
-											size="xs">
-											Kunci
-										</UBadge>
-									</div>
-								</div>
-							</div>
-						</UCard>
-						<p class="text-xs text-muted">
-							Nomor dan huruf pilihan di sini sama dengan yang dilihat siswa ini. Kotak bergaris putus-putus adalah soal yang sedang dibuka siswa. Tampilan ini hanya untuk dilihat, tidak mengubah jawaban.
-						</p>
-					</template>
+					<IsiLayar />
 				</UCard>
 			</div>
 

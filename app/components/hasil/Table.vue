@@ -50,6 +50,40 @@
 		return { text: "Sedang mengerjakan", color: "neutral" };
 	};
 
+	type WarnaAksi = "neutral" | "error" | "warning" | "info" | "success";
+	interface Aksi { label: string, icon: string, color: WarnaAksi, onSelect: () => void }
+
+	// Satu daftar aksi untuk tabel (layar lebar) dan kartu (HP).
+	const aksi = (s: SessionProgress): Aksi[] => {
+		const daftar: Aksi[] = [
+			{ label: "Detail & Koreksi", icon: "i-lucide-eye", color: "neutral", onSelect: () => emit("detail", s.sessionId) }
+		];
+		if (!s.submittedAt || s.autoSubmitted) {
+			daftar.push({
+				label: s.autoSubmitted ? "Buka lagi dengan tambahan 10 menit" : "Tambah waktu +10 menit",
+				icon: "i-lucide-clock-plus",
+				color: "info",
+				onSelect: () => emit("addTime", s.sessionId, s.studentName, 10)
+			});
+		}
+		if (!s.submittedAt && s.deviceLocked) {
+			daftar.push({ label: "Buka kunci perangkat (pindah HP/PC)", icon: "i-lucide-smartphone", color: "warning", onSelect: () => emit("unlockDevice", s.sessionId, s.studentName) });
+		}
+		if (!s.submittedAt) {
+			daftar.push({ label: "Paksa selesai & kumpulkan", icon: "i-lucide-check-square", color: "success", onSelect: () => emit("forceSubmit", s.sessionId, s.studentName) });
+		}
+		daftar.push({ label: "Reset progres", icon: "i-lucide-rotate-ccw", color: "error", onSelect: () => emit("reset", s.sessionId, s.studentName) });
+		return daftar;
+	};
+
+	// Aksi selain Detail masuk menu "lainnya" di kartu HP.
+	const menuKartu = (s: SessionProgress) => [aksi(s).slice(1).map((a) => ({ label: a.label, icon: a.icon, color: a.color, onSelect: a.onSelect }))];
+
+	const persen = (s: SessionProgress) => s.totalQuestions > 0 ? (s.answeredCount / s.totalQuestions) * 100 : 0;
+	const angka = (v: number | null | undefined) => v === null || v === undefined ? "-" : v.toFixed(0);
+
+	const sempit = useLayarSempit();
+
 	const columns = [
 		{
 			accessorKey: "studentName",
@@ -77,7 +111,7 @@
 			header: "Progress",
 			cell: ({ row }: { row: { original: SessionProgress } }) => {
 				const UProgress = resolveComponent("UProgress");
-				const pct = row.original.totalQuestions > 0 ? (row.original.answeredCount / row.original.totalQuestions) * 100 : 0;
+				const pct = persen(row.original);
 				return h("div", { class: "flex items-center gap-2 w-32" }, [
 					h(UProgress, { modelValue: pct, size: "sm", class: "flex-1" }),
 					h("span", { class: "text-xs text-muted shrink-0 w-10 text-right" }, `${row.original.answeredCount}/${row.original.totalQuestions}`)
@@ -135,40 +169,110 @@
 			cell: ({ row }: { row: { original: SessionProgress } }) => {
 				const UButton = resolveComponent("UButton");
 				const UTooltip = resolveComponent("UTooltip");
-				const s = row.original;
-				const mk = (
-					icon: string,
-					text: string,
-					color: "neutral" | "error" | "warning" | "info" | "success",
-					onClick: () => void,
-					disabled = false
-				) => h(UTooltip, { text }, () => h(UButton, { size: "xs", variant: "ghost", color, icon, disabled, onClick }));
-
-				return h("div", { class: "flex justify-end gap-0.5" }, [
-					mk("i-lucide-eye", "Detail & Koreksi", "neutral", () => emit("detail", s.sessionId)),
-					!s.submittedAt || s.autoSubmitted
-						? mk(
-							"i-lucide-clock-plus",
-							s.autoSubmitted ? "Buka lagi dengan tambahan 10 menit" : "Tambah waktu +10 menit",
-							"info",
-							() => emit("addTime", s.sessionId, s.studentName, 10)
-						)
-						: null,
-					!s.submittedAt && s.deviceLocked
-						? mk("i-lucide-smartphone", "Buka kunci perangkat (pindah HP/PC)", "warning", () => emit("unlockDevice", s.sessionId, s.studentName))
-						: null,
-					!s.submittedAt
-						? mk("i-lucide-check-square", "Paksa selesai & kumpulkan", "success", () => emit("forceSubmit", s.sessionId, s.studentName))
-						: null,
-					mk("i-lucide-rotate-ccw", "Reset progres", "error", () => emit("reset", s.sessionId, s.studentName))
-				]);
+				return h("div", { class: "flex justify-end gap-0.5" }, aksi(row.original).map((a) =>
+					h(UTooltip, { text: a.label }, () => h(UButton, { size: "xs", variant: "ghost", color: a.color, icon: a.icon, onClick: a.onSelect }))
+				));
 			}
 		}
 	];
 </script>
 
 <template>
-	<UTable :data="sessions" :columns="columns" :column-pinning="{ right: ['actions'] }">
+	<div v-if="sempit" class="flex flex-col gap-2">
+		<div v-if="!sessions.length" class="flex flex-col items-center gap-2 py-10 text-muted">
+			<UIcon name="i-lucide-users" class="size-6" />
+			<span>Belum ada siswa yang mengerjakan ujian ini.</span>
+		</div>
+		<UCard v-for="s in sessions" :key="s.sessionId" :ui="{ body: 'flex flex-col gap-2 p-3 sm:p-3' }">
+			<div class="flex items-start gap-2">
+				<UAvatar :text="s.studentName.slice(0, 2).toUpperCase()" size="sm" />
+				<div class="min-w-0 flex-1">
+					<p class="truncate font-medium text-highlighted">
+						{{ s.studentName }}
+					</p>
+					<p class="truncate text-xs text-dimmed">
+						{{ s.studentNisn }} · {{ s.examTitle }}
+					</p>
+				</div>
+				<div class="shrink-0 text-right">
+					<p class="text-lg font-bold leading-tight text-highlighted">
+						{{ angka(s.finalScore) }}
+					</p>
+					<p class="text-[10px] uppercase text-dimmed">
+						Akhir
+					</p>
+				</div>
+			</div>
+
+			<div class="flex items-center gap-2">
+				<UProgress :model-value="persen(s)" size="sm" class="flex-1" />
+				<span class="shrink-0 text-xs text-muted">{{ s.answeredCount }}/{{ s.totalQuestions }}</span>
+			</div>
+
+			<div class="flex flex-wrap items-center gap-1">
+				<UBadge :color="statusInfo(s).color" variant="subtle" size="sm">
+					{{ statusInfo(s).text }}
+				</UBadge>
+				<UBadge
+					v-if="statusKehadiran(s)"
+					color="warning"
+					variant="solid"
+					size="sm"
+					:icon="statusKehadiran(s)?.icon">
+					{{ statusKehadiran(s)?.text }}
+				</UBadge>
+				<UBadge
+					v-if="s.leaveCount"
+					color="warning"
+					variant="outline"
+					size="sm"
+					icon="i-lucide-log-out">
+					Keluar {{ s.leaveCount }}×
+				</UBadge>
+				<UBadge
+					v-if="s.extraMinutes"
+					color="info"
+					variant="subtle"
+					size="sm">
+					+{{ s.extraMinutes }}m
+				</UBadge>
+				<UBadge
+					v-if="s.submittedAt && s.essayPending && (s.finalScore === null || s.finalScore === undefined)"
+					color="warning"
+					variant="subtle"
+					size="sm">
+					Menunggu nilai esai
+				</UBadge>
+			</div>
+
+			<div class="flex items-center gap-2">
+				<p class="flex-1 text-xs text-muted">
+					PG {{ s.pgTotal === 0 ? "-" : angka(s.score) }} · Esai {{ angka(s.essayScore) }}
+				</p>
+				<UButton
+					size="sm"
+					variant="soft"
+					color="neutral"
+					icon="i-lucide-eye"
+					@click="emit('detail', s.sessionId)">
+					Detail
+				</UButton>
+				<UDropdownMenu :items="menuKartu(s)" :content="{ align: 'end' }">
+					<UButton
+						size="sm"
+						variant="ghost"
+						color="neutral"
+						icon="i-lucide-ellipsis-vertical"
+						aria-label="Aksi lainnya" />
+				</UDropdownMenu>
+			</div>
+		</UCard>
+	</div>
+	<UTable
+		v-else
+		:data="sessions"
+		:columns="columns"
+		:column-pinning="{ right: ['actions'] }">
 		<template #empty>
 			<div class="flex flex-col items-center gap-2 py-10 text-muted">
 				<UIcon name="i-lucide-users" class="size-6" />
