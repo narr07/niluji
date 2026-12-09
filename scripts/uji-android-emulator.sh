@@ -43,9 +43,18 @@ adb exec-out screencap -p > "$HASIL/01-dibuka.png"
 adb shell dumpsys meminfo "$PAKET" > "$HASIL/meminfo-dibuka.txt"
 
 # Tangkapan layar semua halaman di empat ukuran (PRD 8.4), lewat DevTools WebView build debug.
-PID=$(adb shell pidof "$PAKET" | tr -d '')
+PID=$(adb shell pidof "$PAKET" | tr -d '
+')
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$PID"
 bun scripts/uji-android-tangkap.ts "$HASIL/layar" || echo "Tangkapan layar halaman gagal; uji lain tetap dilanjutkan."
+# Pergantian ukuran layar membuat ulang tampilan aplikasi; proses dan server harus tetap sama.
+PID_SETELAH=$(adb shell pidof "$PAKET" | tr -d '')
+if [ "$PID" != "$PID_SETELAH" ]; then
+	echo "Proses aplikasi berganti setelah tampilan dibuat ulang ($PID -> $PID_SETELAH)" >&2
+	exit 1
+fi
+curl -fsS http://127.0.0.1:18080/api/health > /dev/null
+echo "Aplikasi dan server bertahan saat tampilan dibuat ulang (ganti ukuran layar)."
 
 # Layar mati dan aplikasi di latar: server harus tetap menjawab.
 adb shell input keyevent KEYCODE_HOME
