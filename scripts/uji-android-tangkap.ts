@@ -60,6 +60,7 @@ const CEK_TEPI = `(() => {
 	for (const el of document.querySelectorAll("body *")) {
 		const r = el.getBoundingClientRect();
 		if (r.width === 0 || r.height === 0 || r.right <= lebar + 1 || r.left >= lebar) continue;
+		if (el.closest("svg")) continue;
 		let p = el.parentElement, digulir = false;
 		while (p) {
 			const o = getComputedStyle(p).overflowX;

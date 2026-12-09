@@ -168,6 +168,8 @@
 	const previewId = ref<number | null>(null);
 	const importMenuOpen = ref(false);
 	const templateMenuOpen = ref(false);
+	// HP tegak: tombol navbar hanya ikon supaya muat.
+	const sempit = useLayarSempit();
 	// Contoh file tidak butuh pilihan kelas/mapel, jadi tombolnya selalu aktif.
 	const templateItems = useTemplateUnduh().menuItems(TEMPLATE_SOAL);
 
@@ -250,9 +252,9 @@
 						<UButton
 							icon="lucide:file-down"
 							variant="subtle"
-							:trailing-icon="templateMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'">
-							Template
-						</UButton>
+							:label="sempit ? undefined : 'Template'"
+							aria-label="Template"
+							:trailing-icon="sempit ? undefined : templateMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" />
 					</UDropdownMenu>
 					<UTooltip :text="ready ? '' : 'Pilih kelas, mapel, dan jenis ujian dulu'" :disabled="ready">
 						<UDropdownMenu v-model:open="importMenuOpen" :items="importItems" :disabled="!ready">
@@ -260,15 +262,18 @@
 								icon="lucide:upload"
 								variant="soft"
 								:disabled="!ready"
-								:trailing-icon="importMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'">
-								Import Soal
-							</UButton>
+								:label="sempit ? undefined : 'Import Soal'"
+								aria-label="Import Soal"
+								:trailing-icon="sempit ? undefined : importMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" />
 						</UDropdownMenu>
 					</UTooltip>
 					<UTooltip :text="ready ? '' : 'Pilih kelas, mapel, dan jenis ujian dulu'" :disabled="ready">
-						<UButton icon="lucide:plus" :disabled="!ready" @click="openCreate">
-							Tambah Soal
-						</UButton>
+						<UButton
+							icon="lucide:plus"
+							:disabled="!ready"
+							:label="sempit ? undefined : 'Tambah Soal'"
+							aria-label="Tambah Soal"
+							@click="openCreate" />
 					</UTooltip>
 				</template>
 			</UDashboardNavbar>

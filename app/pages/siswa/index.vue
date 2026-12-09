@@ -89,6 +89,8 @@
 	usePolling(refreshOnline, 3000);
 
 	const templateMenuOpen = ref(false);
+	// HP tegak: tombol navbar hanya ikon supaya muat.
+	const sempit = useLayarSempit();
 </script>
 
 <template>
@@ -102,33 +104,33 @@
 				<template #right>
 					<UBadge color="success" variant="subtle" class="flex items-center gap-1.5">
 						<span class="inline-block size-1.5 rounded-full bg-success" />
-						{{ online.length }} online
+						{{ online.length }}<span class="hidden sm:inline"> online</span>
 					</UBadge>
 
 					<UButton
 						icon="lucide:id-card"
 						variant="subtle"
 						color="neutral"
-						@click="kartuOpen = true">
-						Kartu Peserta
-					</UButton>
+						:label="sempit ? undefined : 'Kartu Peserta'"
+						aria-label="Kartu Peserta"
+						@click="kartuOpen = true" />
 
 					<UDropdownMenu v-model:open="templateMenuOpen" :items="templateItems">
 						<UButton
 							icon="lucide:file-down"
 							variant="subtle"
-							:trailing-icon="templateMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'">
-							Template
-						</UButton>
+							:label="sempit ? undefined : 'Template'"
+							aria-label="Template"
+							:trailing-icon="sempit ? undefined : templateMenuOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'" />
 					</UDropdownMenu>
 
 					<UButton
 						icon="lucide:upload"
 						variant="soft"
 						color="primary"
-						@click="openImport">
-						Import
-					</UButton>
+						:label="sempit ? undefined : 'Import'"
+						aria-label="Import"
+						@click="openImport" />
 				</template>
 			</UDashboardNavbar>
 		</template>

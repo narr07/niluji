@@ -57,7 +57,7 @@
 				</div>
 			</div>
 			<p class="text-sm text-toned leading-relaxed mt-4">
-				Guru mengelola bank soal, ujian, dan hasil dari satu aplikasi desktop; siswa
+				Guru mengelola bank soal, ujian, dan hasil dari satu aplikasi {{ android ? "di HP atau IFP" : "desktop" }}; siswa
 				mengerjakan ujian lewat browser di jaringan lokal yang sama tanpa internet.
 			</p>
 			<div v-if="android" class="mt-4">
