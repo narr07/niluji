@@ -34,3 +34,7 @@ video-*/assets/images/images/
 
 # Naskah soal asli sekolah dan alat pembuat paket import NILUJI: data sekolah, bukan aset proyek.
 DATA SOAL/
+
+# Hasil uji Android (tangkapan layar, logcat)
+hasil-uji-android/
+hasil-uji-perangkat/

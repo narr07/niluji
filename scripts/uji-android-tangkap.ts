@@ -11,8 +11,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const KELUAR = process.argv[2] ?? "hasil-uji-android/layar";
 mkdirSync(KELUAR, { recursive: true });
 
+// Perangkat asli (UJI_TANPA_WM=1): satu ukuran saja, ukuran asli layar; pengaturan perangkat tidak diubah.
+const TANPA_WM = process.env.UJI_TANPA_WM === "1";
 // Lebar CSS = piksel / (density / 160).
-const UKURAN = [
+const UKURAN = TANPA_WM ? [{ nama: "asli", size: "", density: 0 }] : [
 	{ nama: "hp-360x800", size: "720x1600", density: 320 },
 	{ nama: "hp-412x915", size: "1080x2400", density: 420 },
 	{ nama: "tablet-800x1280", size: "1600x2560", density: 320 },
@@ -21,7 +23,7 @@ const UKURAN = [
 const HALAMAN = ["/", "/siswa", "/soal", "/ujian", "/pantau", "/hasil", "/pengaturan", "/pengaturan/perangkat", "/panduan", "/tentang"];
 
 const adb = (...args: string[]) => {
-	const r = Bun.spawnSync(["adb", ...args]);
+	const r = Bun.spawnSync([process.env.ADB ?? "adb", ...args]);
 	return r.stdout;
 };
 const jeda = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -75,9 +77,11 @@ const CEK_TEPI = `(() => {
 })()`;
 
 for (const u of UKURAN) {
-	adb("shell", "wm", "size", u.size);
-	adb("shell", "wm", "density", String(u.density));
-	await jeda(6000);
+	if (!TANPA_WM) {
+		adb("shell", "wm", "size", u.size);
+		adb("shell", "wm", "density", String(u.density));
+		await jeda(6000);
+	}
 	const ws = await sambung();
 	let nomor = 0;
 	const menunggu = new Map<number, (v: Jawaban) => void>();
@@ -107,8 +111,10 @@ for (const u of UKURAN) {
 	}
 	ws.close();
 }
-adb("shell", "wm", "size", "reset");
-adb("shell", "wm", "density", "reset");
+if (!TANPA_WM) {
+	adb("shell", "wm", "size", "reset");
+	adb("shell", "wm", "density", "reset");
+}
 
 writeFileSync(`${KELUAR}/ringkasan.md`, `${laporan.join("\n")}\n`);
 console.log(laporan.join("\n"));
