@@ -163,7 +163,8 @@
 		now.value = Math.floor(Date.now() / 1000);
 	};
 
-	let timer: ReturnType<typeof setInterval> | undefined;
+	// Progres siswa yang sedang ujian diperbarui terus (berhenti saat aplikasi tidak terlihat).
+	const pembaruan = usePolling(refreshSessions, 3000, { segera: false, otomatis: false });
 
 	onMounted(async () => {
 		try {
@@ -182,11 +183,8 @@
 		} finally {
 			loading.value = false;
 		}
-		// Progres siswa yang sedang ujian diperbarui terus.
-		timer = setInterval(refreshSessions, 3000);
+		pembaruan.mulai();
 	});
-
-	onUnmounted(() => clearInterval(timer));
 
 	// ---------- Export ----------
 

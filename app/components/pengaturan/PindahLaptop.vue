@@ -91,6 +91,8 @@
 		}
 	};
 
+	// Android tidak punya "tampilkan di folder"; file tersimpan di lokasi yang dipilih guru sendiri.
+	const android = isAndroidApp();
 	const tampilkanDiFolder = async () => {
 		if (!tersimpan.value) return;
 		try {
@@ -272,6 +274,7 @@
 					</template>
 					<template v-else>
 						<UButton
+							v-if="!android"
 							color="neutral"
 							variant="soft"
 							icon="lucide:folder-open"

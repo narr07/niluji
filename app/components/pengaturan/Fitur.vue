@@ -95,6 +95,7 @@
 	});
 
 	const { unduh } = useTemplateUnduh();
+	const android = isAndroidApp();
 </script>
 
 <template>
@@ -159,7 +160,9 @@
 				</UButton>
 			</UPageCard>
 
+			<!-- Publikasi butuh token di penyimpanan kunci desktop; tidak ada di NILUJI Server Android. -->
 			<UPageCard
+				v-if="!android"
 				title="Publikasikan Bank Soal Gugus"
 				description="Khusus pembuat soal: terbitkan paket soal per gugus supaya sekolah bisa menariknya lewat Tarik Soal Online."
 				icon="i-lucide-upload-cloud">
@@ -177,6 +180,7 @@
 			</UPageCard>
 
 			<UPageCard
+				v-if="!android"
 				title="Publikasikan Paket Sekolah"
 				description="Khusus admin: satu paket per sekolah dan kelas berisi soal per mapel dan jadwal ujian. Guru tinggal menarik sekali jalan, siswanya ikut dari Google Sheet."
 				icon="i-lucide-package">

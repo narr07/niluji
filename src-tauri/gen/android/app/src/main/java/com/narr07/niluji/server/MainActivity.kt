@@ -1,0 +1,59 @@
+package com.narr07.niluji.server
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+
+/**
+ * NILUJI Server untuk Android (IFP dan HP guru).
+ *
+ * - Server ujian dijaga oleh [NilujiServerService] (layanan latar depan) sejak aplikasi dibuka.
+ * - Tombol Kembali: kembali satu halaman di aplikasi; di halaman pertama aplikasi hanya
+ *   dipindah ke latar, tidak ditutup, supaya server ujian tetap berjalan. Server dimatikan
+ *   lewat tombol "Matikan server" di aplikasi.
+ */
+class MainActivity : TauriActivity() {
+  private var webView: WebView? = null
+
+  // Tombol kembali diatur sendiri, bukan diteruskan langsung ke riwayat WebView.
+  override val handleBackNavigation: Boolean = false
+
+  private val backCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val wv = webView
+      if (wv != null && wv.canGoBack()) {
+        wv.goBack()
+      } else {
+        moveTaskToBack(true)
+      }
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    onBackPressedDispatcher.addCallback(this, backCallback)
+    mintaIzinNotifikasi()
+    NilujiServerService.mulai(this)
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    this.webView = webView
+  }
+
+  // Android 13+: tanpa izin ini notifikasi "Server ujian aktif" tidak tampil, tetapi layanan dan
+  // server tetap berjalan. Jadi cukup diminta sekali; bila ditolak, aplikasi tetap bisa dipakai.
+  private fun mintaIzinNotifikasi() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    ) {
+      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+  }
+}

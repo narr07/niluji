@@ -23,7 +23,8 @@ const pesanError = (err: unknown) => {
 export const useUpdater = () => {
 	// `silent`: tanpa pesan bila offline, gagal, atau tidak ada pembaruan (dipakai saat aplikasi dibuka).
 	const cek = async (silent = false) => {
-		if (!isTauri()) return false;
+		// Di Android pembaruan lewat Play Store, bukan updater desktop.
+		if (!isTauri() || isAndroidApp()) return false;
 		if (!navigator.onLine) {
 			if (!silent) error.value = "Tidak ada koneksi internet.";
 			return false;

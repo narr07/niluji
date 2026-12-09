@@ -23,10 +23,6 @@ features = [ ]
 tauri-plugin-shell = "2.3.4"
 tauri-plugin-dialog = "2"
 tauri-plugin-http = "=2.5.0"
-# Pembaruan otomatis dari GitHub Releases (file ditandatangani, diverifikasi dengan pubkey di
-# tauri.conf.json) dan membuka ulang aplikasi sesudah dipasang.
-tauri-plugin-updater = "=2.9.0"
-tauri-plugin-process = "=2.3.1"
 serde_json = "1"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }
@@ -35,11 +31,30 @@ rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 csv = "1"
 calamine = "0.26"
 base64 = "0.22"
-reqwest = "0.12"
+# TLS dipilih per platform di bawah: desktop tetap memakai TLS sistem operasi, Android memakai
+# rustls karena OpenSSL tidak tersedia di sana.
+reqwest = { version = "0.12", default-features = false, features = ["charset", "http2"] }
 getrandom = "0.2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+reqwest = { version = "0.12", features = ["default-tls"] }
+# Pembaruan otomatis dari GitHub Releases (file ditandatangani, diverifikasi dengan pubkey di
+# tauri.conf.json) dan membuka ulang aplikasi sesudah dipasang. Di Android pembaruan lewat Play Store.
+tauri-plugin-updater = "=2.9.0"
+tauri-plugin-process = "=2.3.1"
 # Token pembuat soal disimpan di penyimpanan kunci sistem operasi (Windows Credential Manager,
-# macOS Keychain, Linux keyutils), tidak di database.
+# macOS Keychain, Linux keyutils), tidak di database. Publikasi bank soal hanya ada di desktop.
 keyring = { version = "=3.6.3", features = ["windows-native", "apple-native", "linux-native"] }
+
+[target.'cfg(unix)'.dependencies]
+# Ruang kosong penyimpanan untuk Cek Kesiapan (statvfs).
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Frontend tertanam di aplikasi (terkompresi brotli); di Android diekstrak ke folder data supaya
+# server ujian bisa menyajikan /cbt ke perangkat siswa.
+brotli = "8"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

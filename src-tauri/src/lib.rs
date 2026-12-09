@@ -15,6 +15,7 @@ mod export;
 mod import;
 mod kelas;
 mod pantau;
+mod perangkat;
 mod pindah;
 mod paket_sekolah;
 mod rate_limit;
@@ -601,6 +602,37 @@ async fn pindah_tampilkan(path: String) -> Result<(), String> {
 	pindah::tampilkan_di_folder(&path)
 }
 
+// Platform, RAM, dan ruang kosong untuk Cek Kesiapan dan Mode Ringan.
+#[tauri::command]
+async fn info_perangkat(data_dir: tauri::State<'_, DataDir>) -> Result<perangkat::InfoPerangkat, String> {
+	Ok(perangkat::info(&data_dir.0))
+}
+
+// Android: mematikan server ujian dan menutup aplikasi (layanan latar depan ikut berhenti bersama
+// prosesnya). Ditolak selama masih ada siswa yang mengerjakan, supaya ujian tidak terputus.
+#[tauri::command]
+async fn matikan_server(app: tauri::AppHandle, db: tauri::State<'_, db::Db>) -> Result<(), String> {
+	let aktif = backup::active_session_count(&db.lock().unwrap())?;
+	if aktif > 0 {
+		return Err(format!(
+			"Server tidak dimatikan: {aktif} siswa masih mengerjakan. Tunggu sampai selesai atau kumpulkan dulu dari Pantau Langsung."
+		));
+	}
+	// Di Android event loop tidak selalu mengakhiri proses, padahal layanan latar depan hanya berhenti
+	// bila prosesnya berhenti. Jeda singkat supaya jawaban command ini sampai dulu ke tampilan.
+	#[cfg(target_os = "android")]
+	{
+		let _ = app;
+		std::thread::spawn(|| {
+			std::thread::sleep(std::time::Duration::from_millis(300));
+			std::process::exit(0);
+		});
+	}
+	#[cfg(not(target_os = "android"))]
+	app.exit(0);
+	Ok(())
+}
+
 #[tauri::command]
 async fn reset_summary(db: tauri::State<'_, db::Db>) -> Result<reset::ResetSummary, String> {
 	reset::summary(&db)
@@ -753,7 +785,13 @@ async fn delete_question_type_scoped(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-	tauri::Builder::default()
+	let builder = tauri::Builder::default();
+	// Pembaruan otomatis dan buka ulang aplikasi hanya di desktop; di Android lewat Play Store.
+	#[cfg(desktop)]
+	let builder = builder
+		.plugin(tauri_plugin_updater::Builder::new().build())
+		.plugin(tauri_plugin_process::init());
+	builder
 		.setup(|app| {
 			#[cfg(desktop)]
 			{
@@ -813,10 +851,13 @@ pub fn run() {
 
 			// Debug builds read the live `dist/` folder directly so `bun run generate` is reflected
 			// immediately. Release builds use the bundled resource copy (see tauri.conf.json).
-			#[cfg(debug_assertions)]
+			#[cfg(all(debug_assertions, not(target_os = "android")))]
 			let static_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist");
-			#[cfg(not(debug_assertions))]
+			#[cfg(all(not(debug_assertions), not(target_os = "android")))]
 			let static_dir = app.path().resource_dir().expect("no resource dir").join("dist");
+			// Android: folder resource ada di dalam APK, jadi frontend tertanam diekstrak ke folder data.
+			#[cfg(target_os = "android")]
+			let static_dir = perangkat::siapkan_web(app, &data_dir);
 			let uploads_dir = uploads::resolve_dir(&data_dir);
 			std::fs::create_dir_all(&uploads_dir).expect("failed to create uploads dir");
 
@@ -851,8 +892,6 @@ pub fn run() {
 		.plugin(tauri_plugin_shell::init())
 		.plugin(tauri_plugin_dialog::init())
 		.plugin(tauri_plugin_http::init())
-		.plugin(tauri_plugin_updater::Builder::new().build())
-		.plugin(tauri_plugin_process::init())
 		.invoke_handler(tauri::generate_handler![
 			get_server_info,
 			import_questions,
@@ -925,6 +964,8 @@ pub fn run() {
 			pindah_simpan,
 			pindah_pulihkan,
 			pindah_tampilkan,
+			info_perangkat,
+			matikan_server,
 			reset_summary,
 			reset_all_data,
 			load_image_data_url,

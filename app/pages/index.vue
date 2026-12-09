@@ -198,14 +198,17 @@
 			? { path: "/hasil", query: pilihanQuery({ kelas: exam.class, pelajaran: exam.subject, jenis: exam.jenis ?? undefined }) }
 			: "/hasil";
 
-	let timer: ReturnType<typeof setInterval>;
+	usePolling(refresh, 5000, { ringanMs: 8000 });
 
-	onMounted(() => {
-		void refresh();
-		timer = setInterval(refresh, 5000);
+	// NILUJI Server Android: peringatan bila perangkat di bawah spesifikasi minimum.
+	const { info: perangkat } = usePerangkat();
+	const perangkatKurang = computed(() => {
+		const p = perangkat.value;
+		if (!p || p.platform !== "android") return "";
+		if (!p.ramCukup) return "RAM perangkat ini di bawah 4 GB. Server tetap bisa dipakai untuk kelompok kecil; tutup aplikasi lain selama ujian.";
+		if (!p.ruangCukup) return "Ruang penyimpanan kosong kurang dari 3 GB. Kosongkan dulu supaya database dan backup tidak gagal disimpan.";
+		return "";
 	});
-
-	onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
@@ -248,6 +251,15 @@
 
 		<template #body>
 			<div class="space-y-6">
+				<UAlert
+					v-if="perangkatKurang"
+					color="warning"
+					variant="subtle"
+					icon="i-lucide-alert-triangle"
+					title="Perangkat di bawah spesifikasi minimum"
+					:description="perangkatKurang"
+					:actions="[{ label: 'Cek Kesiapan', to: '/pengaturan/perangkat', color: 'warning', variant: 'outline' }]" />
+
 				<DashboardStatsGrid :stats="stats" />
 
 				<!-- Live Active Exams & Session Monitor -->

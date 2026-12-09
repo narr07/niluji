@@ -86,7 +86,8 @@
 					{ label: "Tarik Data Siswa", icon: "lucide:users", to: "/pengaturan/tarik-data-siswa" },
 					{ label: "Tarik Soal Online", icon: "lucide:cloud-download", to: "/pengaturan/tarik-soal-online" },
 					{ label: "Tarik Paket Sekolah", icon: "lucide:package", to: "/pengaturan/tarik-paket" },
-					{ label: "Backup & Reset", icon: "lucide:database-backup", to: "/pengaturan/data" }
+					{ label: "Backup & Reset", icon: "lucide:database-backup", to: "/pengaturan/data" },
+					...(isAndroidApp() ? [{ label: "Perangkat & Server", icon: "lucide:server", to: "/pengaturan/perangkat" }] : [])
 				]
 			},
 			{ label: "Panduan", icon: "lucide:book-open-check", to: "/panduan" },

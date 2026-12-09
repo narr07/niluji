@@ -85,15 +85,8 @@
 		importOpen.value = true;
 	};
 
-	let timer: ReturnType<typeof setInterval>;
-
-	onMounted(() => {
-		loadData();
-		refreshOnline();
-		timer = setInterval(refreshOnline, 3000);
-	});
-
-	onUnmounted(() => clearInterval(timer));
+	onMounted(loadData);
+	usePolling(refreshOnline, 3000);
 
 	const templateMenuOpen = ref(false);
 </script>

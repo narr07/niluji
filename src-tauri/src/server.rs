@@ -11,7 +11,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+#[cfg(not(target_os = "android"))]
+use std::net::{ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -300,6 +302,53 @@ fn ipv4_priority(ip: &Ipv4Addr) -> u8 {
 	}
 }
 
+// Antarmuka yang bisa dijangkau perangkat siswa di Android: WiFi, hotspot, LAN (IFP), dan tethering
+// USB. Data seluler (rmnet, ccmni, ...) tidak pernah dipakai: siswa tidak bisa menjangkaunya, dan
+// cara UDP di bawah memilihnya bila data seluler menyala.
+#[cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
+fn antarmuka_lokal(nama: &str) -> bool {
+	["wlan", "swlan", "ap", "softap", "eth", "en", "rndis", "usb", "bt-pan"].iter().any(|awal| nama.starts_with(awal))
+}
+
+#[cfg(target_os = "android")]
+fn android_lan_ips() -> Vec<(String, Ipv4Addr)> {
+	let mut hasil = Vec::new();
+	let mut daftar: *mut libc::ifaddrs = std::ptr::null_mut();
+	// SAFETY: getifaddrs mengisi daftar berantai yang dibebaskan dengan freeifaddrs di bawah; setiap
+	// pointer diperiksa null sebelum dibaca.
+	unsafe {
+		if libc::getifaddrs(&mut daftar) != 0 {
+			return hasil;
+		}
+		let mut cur = daftar;
+		while !cur.is_null() {
+			let ifa = &*cur;
+			if !ifa.ifa_addr.is_null() && i32::from((*ifa.ifa_addr).sa_family) == libc::AF_INET {
+				let sin = &*(ifa.ifa_addr as *const libc::sockaddr_in);
+				let ip = Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
+				let nama = std::ffi::CStr::from_ptr(ifa.ifa_name).to_string_lossy().into_owned();
+				hasil.push((nama, ip));
+			}
+			cur = ifa.ifa_next;
+		}
+		libc::freeifaddrs(daftar);
+	}
+	hasil
+}
+
+#[cfg(target_os = "android")]
+pub fn local_lan_ips() -> Vec<String> {
+	let mut candidates: Vec<Ipv4Addr> = Vec::new();
+	for (nama, ip) in android_lan_ips() {
+		if antarmuka_lokal(&nama) && is_valid_lan_ipv4(&ip) && !candidates.contains(&ip) {
+			candidates.push(ip);
+		}
+	}
+	candidates.sort_by_key(ipv4_priority);
+	candidates.into_iter().map(|ip| ip.to_string()).collect()
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn local_lan_ips() -> Vec<String> {
 	let mut candidates: Vec<Ipv4Addr> = Vec::new();
 	let mut push_ip = |ip: Ipv4Addr| {
@@ -599,5 +648,15 @@ mod tests {
 		assert_eq!(exam_error(ERR_SESSION.to_string()).0, StatusCode::UNAUTHORIZED);
 		assert_eq!(exam_error(exam_session::ERR_TIME_UP.to_string()).0, StatusCode::BAD_REQUEST);
 		assert_eq!(exam_error("database is locked".to_string()).0, StatusCode::INTERNAL_SERVER_ERROR);
+	}
+
+	#[test]
+	fn android_hanya_memakai_jaringan_yang_terjangkau_siswa() {
+		for nama in ["wlan0", "swlan0", "ap0", "softap0", "eth0", "rndis0", "bt-pan"] {
+			assert!(antarmuka_lokal(nama), "{nama}");
+		}
+		for nama in ["rmnet_data0", "ccmni0", "v4-rmnet_data0", "lo", "tun0", "dummy0"] {
+			assert!(!antarmuka_lokal(nama), "{nama}");
+		}
 	}
 }

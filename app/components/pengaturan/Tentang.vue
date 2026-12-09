@@ -7,6 +7,12 @@
 	// Cek pembaruan manual. Bila ada versi baru, jendela pembaruan (UpdateNotifier) terbuka.
 	const { checking, error: updateError, cek } = useUpdater();
 	const pesanUpdate = ref("");
+	const android = isAndroidApp();
+	const PLAY_STORE = "https://play.google.com/store/apps/details?id=com.narr07.niluji.server";
+	const bukaPlayStore = async () => {
+		const { open } = await import("@tauri-apps/plugin-shell");
+		await open(PLAY_STORE);
+	};
 	const periksaPembaruan = async () => {
 		pesanUpdate.value = "";
 		const ada = await cek();
@@ -54,7 +60,12 @@
 				Guru mengelola bank soal, ujian, dan hasil dari satu aplikasi desktop; siswa
 				mengerjakan ujian lewat browser di jaringan lokal yang sama tanpa internet.
 			</p>
-			<div class="mt-4 flex flex-wrap items-center gap-3">
+			<div v-if="android" class="mt-4">
+				<UButton icon="lucide:store" variant="soft" @click="bukaPlayStore">
+					Cek pembaruan di Play Store
+				</UButton>
+			</div>
+			<div v-else class="mt-4 flex flex-wrap items-center gap-3">
 				<UButton
 					icon="lucide:refresh-cw"
 					variant="soft"
@@ -65,7 +76,7 @@
 				<span v-if="pesanUpdate" class="text-sm text-success">{{ pesanUpdate }}</span>
 				<span v-else-if="updateError" class="text-sm text-error">{{ updateError }}</span>
 			</div>
-			<p class="text-xs text-muted mt-2">
+			<p v-if="!android" class="text-xs text-muted mt-2">
 				NILUJI juga memeriksa pembaruan otomatis setiap kali dibuka saat ada internet.
 			</p>
 		</UCard>

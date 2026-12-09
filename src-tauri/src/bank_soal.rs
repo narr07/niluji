@@ -22,7 +22,9 @@ const BRANCH: &str = "main";
 pub(crate) const KATALOG_PATH: &str = "katalog.json";
 const PAKET_FILE: &str = "soal.md";
 pub const SEMUA_GUGUS: &str = "semua-gugus";
+#[cfg(desktop)]
 const KEYRING_SERVICE: &str = "niluji-bank-soal";
+#[cfg(desktop)]
 const KEYRING_USER: &str = "github-token";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -169,18 +171,31 @@ fn gugus_nama(katalog: &Katalog, kecamatan: &str, gugus: &str) -> String {
 // Token pembuat soal
 // ---------------------------------------------------------------------------------------------
 
+#[cfg(desktop)]
 fn keyring_entry() -> Result<keyring::Entry, String> {
 	keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).map_err(|e| format!("Penyimpanan kunci tidak tersedia: {e}"))
 }
 
+#[cfg(desktop)]
 fn stored_token() -> Option<String> {
 	keyring_entry().ok()?.get_password().ok().filter(|t| !t.trim().is_empty())
+}
+
+// Publikasi bank soal hanya dari desktop: Android tidak punya penyimpanan kunci yang dipakai di sini,
+// dan token pembuat soal tidak boleh tersimpan polos di database.
+#[cfg(mobile)]
+const HANYA_DESKTOP: &str = "Publikasi bank soal hanya tersedia di NILUJI Desktop.";
+
+#[cfg(mobile)]
+fn stored_token() -> Option<String> {
+	None
 }
 
 pub fn has_token() -> bool {
 	stored_token().is_some()
 }
 
+#[cfg(desktop)]
 pub fn clear_token() -> Result<(), String> {
 	match keyring_entry()?.delete_credential() {
 		Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -188,7 +203,13 @@ pub fn clear_token() -> Result<(), String> {
 	}
 }
 
+#[cfg(mobile)]
+pub fn clear_token() -> Result<(), String> {
+	Ok(())
+}
+
 // Token hanya disimpan setelah terbukti punya hak tulis ke repo bank soal.
+#[cfg(desktop)]
 pub async fn save_token(token: &str) -> Result<(), String> {
 	let token = token.trim();
 	if token.is_empty() {
@@ -200,6 +221,11 @@ pub async fn save_token(token: &str) -> Result<(), String> {
 		return Err(format!("Token ini tidak punya hak tulis ke repo {REPO_OWNER}/{REPO_NAME}."));
 	}
 	keyring_entry()?.set_password(token).map_err(|e| format!("Gagal menyimpan token: {e}"))
+}
+
+#[cfg(mobile)]
+pub async fn save_token(_token: &str) -> Result<(), String> {
+	Err(HANYA_DESKTOP.to_string())
 }
 
 // ---------------------------------------------------------------------------------------------

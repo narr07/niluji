@@ -98,3 +98,27 @@
 	opacity: 0.5;
 	pointer-events: none;
 }
+
+/* Mode Ringan (NILUJI Server di HP ber-RAM kecil, lihat usePerangkat): tanpa animasi dan transisi,
+   supaya tampilan admin tetap lancar. Ujian siswa (/cbt) tidak memakai kelas ini. */
+html.mode-ringan *,
+html.mode-ringan *::before,
+html.mode-ringan *::after {
+	animation-duration: 0s !important;
+	animation-delay: 0s !important;
+	transition-duration: 0s !important;
+	transition-delay: 0s !important;
+	scroll-behavior: auto !important;
+}
+
+/* Layar sentuh (IFP, HP, tablet) di NILUJI Server Android: tombol, tab, menu, dan kolom isian minimal
+   44 px tingginya supaya mudah disentuh jari. Kotak centang dan radio tidak diubah ukurannya. */
+@media (pointer: coarse) {
+	html.niluji-android button:not([role="checkbox"]):not([role="radio"]):not([role="switch"]),
+	html.niluji-android [role="tab"],
+	html.niluji-android [role="menuitem"],
+	html.niluji-android input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+	html.niluji-android select {
+		min-height: 2.75rem;
+	}
+}

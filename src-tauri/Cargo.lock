@@ -2348,11 +2348,13 @@ version = "1.13.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "brotli",
  "calamine",
  "csv",
  "getrandom 0.2.17",
  "http-body-util",
  "keyring",
+ "libc",
  "reqwest",
  "rusqlite",
  "serde",

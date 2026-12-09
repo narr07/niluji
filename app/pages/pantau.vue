@@ -452,7 +452,8 @@
 		void refresh();
 	});
 
-	let poll: ReturnType<typeof setInterval> | undefined;
+	// Pantau Langsung diperbarui tiap 3 detik (5 detik di Mode Ringan) selama aplikasi terlihat.
+	const pembaruan = usePolling(() => Promise.all([refresh(), muatLayar()]), POLL_MS, { ringanMs: 5000, segera: false, otomatis: false });
 	let tick: ReturnType<typeof setInterval> | undefined;
 	onMounted(async () => {
 		try {
@@ -460,16 +461,10 @@
 		} catch (e) {
 			errorText.value = e instanceof Error ? e.message : String(e);
 		}
-		poll = setInterval(() => {
-			void refresh();
-			void muatLayar();
-		}, POLL_MS);
+		pembaruan.mulai();
 		tick = setInterval(() => (detik.value = Date.now()), 1000);
 	});
-	onUnmounted(() => {
-		clearInterval(poll);
-		clearInterval(tick);
-	});
+	onUnmounted(() => clearInterval(tick));
 </script>
 
 <template>

@@ -3,6 +3,9 @@
 	const { app } = useAppConfig();
 
 	const open = ref(false);
+
+	// Info perangkat (Android/desktop, RAM) menentukan Mode Ringan; dimuat sekali saat aplikasi dibuka.
+	onMounted(() => void usePerangkat().muat());
 </script>
 
 <template>
