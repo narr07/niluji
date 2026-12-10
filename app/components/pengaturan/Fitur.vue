@@ -7,6 +7,22 @@
 		isi: string[]
 	}
 
+	// Rencana, belum dibuat. Pindahkan ke daftar `fitur` di atas setelah benar-benar ada di aplikasi.
+	const segeraHadir: { judul: string, icon: string, ringkasan: string }[] = [
+		{ judul: "Soal Dibacakan", icon: "i-lucide-volume-2", ringkasan: "Tombol suara di tiap soal dan pilihan jawaban untuk kelas 1–2 dan siswa yang belum lancar membaca, tanpa internet." },
+		{ judul: "Tipe Soal Baru", icon: "i-lucide-list-checks", ringkasan: "PG kompleks, benar-salah, menjodohkan, dan isian singkat yang dinilai otomatis." },
+		{ judul: "Nilai ke e-Rapor & Ketuntasan", icon: "i-lucide-file-spreadsheet", ringkasan: "Export nilai ke format impor e-Rapor, plus daftar remedial dan pengayaan otomatis berdasarkan KKTP." },
+		{ judul: "Import Siswa dari Dapodik", icon: "i-lucide-users", ringkasan: "Data siswa langsung dari file ekspor Dapodik, tersimpan hanya di perangkat sekolah." },
+		{ judul: "Berita Acara & Daftar Hadir", icon: "i-lucide-printer", ringkasan: "Dicetak otomatis dari data sesi ujian: siapa hadir dan siapa tidak." },
+		{ judul: "Pengawas Ruang dengan PIN", icon: "i-lucide-shield-check", ringkasan: "Pengawas memantau ruangnya sendiri dari HP tanpa bisa mengubah soal; aplikasi admin bisa dikunci dengan PIN." },
+		{ judul: "Ujian Susulan", icon: "i-lucide-calendar-plus", ringkasan: "Token khusus untuk siswa tertentu di luar jadwal, tanpa membuka ujian untuk semua." },
+		{ judul: "Hasil per Tujuan Pembelajaran", icon: "i-lucide-target", ringkasan: "Soal ditandai TP, sehingga terlihat materi mana yang perlu diulang per kelas dan per siswa." },
+		{ judul: "Rekap Butir Soal Gugus", icon: "i-lucide-chart-column", ringkasan: "Gabungan hasil antarsekolah tanpa nama siswa untuk menilai kualitas soal gugus dan menemukan kunci yang keliru." },
+		{ judul: "Rumus Matematika", icon: "i-lucide-sigma", ringkasan: "Pecahan, akar, dan pangkat tampil rapi di soal dan pilihan jawaban." },
+		{ judul: "Mode Latihan", icon: "i-lucide-graduation-cap", ringkasan: "Siswa langsung melihat pembahasan setelah selesai, untuk ulangan harian atau persiapan SAS." },
+		{ judul: "Kenyamanan Membaca", icon: "i-lucide-type", ringkasan: "Siswa bisa memperbesar huruf dan memakai mode kontras tinggi di layar ujian." }
+	];
+
 	const fitur: FiturItem[] = [
 		{
 			judul: "Import dari Naskah Soal Word",
@@ -198,6 +214,36 @@
 			</UPageCard>
 
 			<PengaturanCadanganData />
+		</div>
+
+		<div class="space-y-3">
+			<div>
+				<p class="text-base font-semibold text-highlighted">
+					Segera hadir
+				</p>
+				<p class="text-sm text-muted">
+					Fitur yang sedang direncanakan. Urutan dan waktunya bisa berubah.
+				</p>
+			</div>
+			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				<UPageCard
+					v-for="f in segeraHadir"
+					:key="f.judul"
+					:title="f.judul"
+					:description="f.ringkasan"
+					:icon="f.icon"
+					variant="subtle">
+					<template #header>
+						<UBadge
+							color="primary"
+							variant="soft"
+							size="sm"
+							class="mb-1">
+							Segera hadir
+						</UBadge>
+					</template>
+				</UPageCard>
+			</div>
 		</div>
 	</div>
 
