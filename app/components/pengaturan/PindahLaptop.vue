@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 	import type { RadioGroupItem, TableColumn } from "@nuxt/ui";
 	import { invoke } from "@tauri-apps/api/core";
-	import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 
-	// Pindah laptop di tengah minggu ujian lewat satu file .niluji (src-tauri/src/pindah.rs dan
-	// gabung.rs). Laptop lama: simpan file ke flashdisk. Laptop baru: gabungkan hasil ujiannya, atau
-	// ganti semua data bila laptop itu belum dipakai.
+	// Pindah perangkat (laptop atau HP) di tengah minggu ujian lewat satu file .niluji
+	// (src-tauri/src/pindah.rs dan gabung.rs). Isinya sama di desktop dan Android, jadi file dari
+	// laptop bisa diambil di HP dan sebaliknya. Perangkat lama: simpan file. Perangkat baru:
+	// gabungkan hasil ujiannya, atau ganti semua data bila perangkat itu belum dipakai.
 
 	interface IsiData {
 		sekolah: string
@@ -63,7 +63,7 @@
 	const ringkas = (isi: IsiData) => `${isi.siswa} siswa, ${isi.soal} soal, ${isi.ujian} jadwal ujian, ${isi.sesi} hasil ujian`;
 	const kosong = (isi: IsiData) => isi.siswa === 0 && isi.soal === 0 && isi.ujian === 0 && isi.sesi === 0;
 
-	// ---------- Laptop lama: simpan file pindahan ----------
+	// ---------- Perangkat lama: simpan file pindahan ----------
 	const simpanOpen = ref(false);
 	const menyimpan = ref(false);
 	const simpanError = ref("");
@@ -75,14 +75,20 @@
 		simpanOpen.value = true;
 	};
 
-	const simpanKeFlashdisk = async () => {
+	// Android tidak punya "tampilkan di folder"; file tersimpan di lokasi yang dipilih guru sendiri.
+	const android = isAndroidApp();
+
+	const simpanFile = async () => {
 		simpanError.value = "";
-		const defaultPath = await invoke<string>("pindah_nama_file");
-		const path = await saveDialog({ defaultPath, filters: [{ name: "File pindahan NILUJI", extensions: ["niluji"] }] });
-		if (!path) return;
 		menyimpan.value = true;
 		try {
-			tersimpan.value = await invoke<FilePindahan>("pindah_simpan", { path });
+			const hasil = await simpanBerkas({
+				namaBawaan: await invoke<string>("pindah_nama_file"),
+				filter: { name: "File pindahan NILUJI", extensions: ["niluji"] },
+				buat: (path) => invoke<FilePindahan>("pindah_simpan", { path })
+			});
+			if (!hasil) return;
+			tersimpan.value = hasil;
 			emit("selesai");
 		} catch (error) {
 			simpanError.value = errorText(error);
@@ -90,9 +96,6 @@
 			menyimpan.value = false;
 		}
 	};
-
-	// Android tidak punya "tampilkan di folder"; file tersimpan di lokasi yang dipilih guru sendiri.
-	const android = isAndroidApp();
 	const tampilkanDiFolder = async () => {
 		if (!tersimpan.value) return;
 		try {
@@ -102,7 +105,7 @@
 		}
 	};
 
-	// ---------- Laptop baru: ambil dari file pindahan ----------
+	// ---------- Perangkat baru: ambil dari file pindahan ----------
 	const ambilOpen = ref(false);
 	const path = ref("");
 	const rencana = ref<HasilGabung>();
@@ -117,12 +120,12 @@
 		{
 			value: "gabung",
 			label: laptopKosong.value ? "Gabungkan hasil ujian" : "Gabungkan hasil ujian (disarankan)",
-			description: "Pilih bila laptop ini sudah dipakai kelas lain. Hanya hasil ujian dari file yang ditambahkan; data laptop ini tetap utuh."
+			description: "Pilih bila perangkat ini sudah dipakai kelas lain. Hanya hasil ujian dari file yang ditambahkan; data perangkat ini tetap utuh."
 		},
 		{
 			value: "ganti",
-			label: laptopKosong.value ? "Pakai semua data dari file (disarankan)" : "Ganti semua data laptop ini",
-			description: "Pilih bila laptop ini belum dipakai. Siswa, soal, jadwal, dan hasil ujian dari file dipindahkan seluruhnya."
+			label: laptopKosong.value ? "Pakai semua data dari file (disarankan)" : "Ganti semua data perangkat ini",
+			description: "Pilih bila perangkat ini belum dipakai. Siswa, soal, jadwal, dan hasil ujian dari file dipindahkan seluruhnya."
 		}
 	]);
 
@@ -140,7 +143,13 @@
 	});
 
 	const pilihFile = async () => {
-		const picked = await openDialog({ multiple: false, filters: [{ name: "File pindahan NILUJI", extensions: ["niluji", "sqlite"] }] });
+		let picked: string | undefined;
+		try {
+			picked = await pilihBerkas({ filter: { name: "File pindahan NILUJI", extensions: ["niluji", "sqlite"] }, namaSementara: "pindahan.niluji" });
+		} catch (error) {
+			toast.add({ title: "File tidak bisa dibuka", description: errorText(error), icon: "lucide:x", color: "error" });
+			return;
+		}
 		if (!picked) return;
 		path.value = picked;
 		rencana.value = undefined;
@@ -188,10 +197,10 @@
 <template>
 	<div class="mt-4 space-y-2 border-t border-default pt-3">
 		<p class="text-sm font-medium text-highlighted">
-			Pindah laptop
+			Pindah laptop atau HP
 		</p>
 		<p class="text-xs text-muted">
-			Untuk kelas yang harus pindah laptop di tengah minggu ujian. Semua data dan hasil ujian dibawa dalam satu file lewat flashdisk.
+			Untuk kelas yang harus pindah perangkat di tengah minggu ujian, dari laptop ke laptop, laptop ke HP, atau sebaliknya. Semua data dan hasil ujian dibawa dalam satu file.
 		</p>
 		<div class="flex flex-wrap gap-2">
 			<UButton
@@ -199,7 +208,7 @@
 				variant="soft"
 				size="sm"
 				@click="bukaSimpan">
-				Simpan untuk pindah laptop
+				Simpan untuk pindah perangkat
 			</UButton>
 			<UButton
 				icon="lucide:hard-drive-upload"
@@ -207,26 +216,32 @@
 				size="sm"
 				:loading="memeriksa"
 				@click="pilihFile">
-				Ambil dari laptop lain
+				Ambil dari perangkat lain
 			</UButton>
 		</div>
 
-		<!-- Laptop lama -->
+		<!-- Perangkat lama -->
 		<UModal
 			v-model:open="simpanOpen"
-			title="Simpan untuk pindah laptop"
-			description="Dikerjakan di laptop lama, sebelum laptop diserahkan."
+			title="Simpan untuk pindah perangkat"
+			:description="`Dikerjakan di ${android ? 'HP' : 'laptop'} lama, sebelum ujian dipindahkan.`"
 			:dismissible="!menyimpan"
 			:ui="{ content: 'max-w-lg' }">
 			<template #body>
 				<div v-if="!tersimpan" class="space-y-3">
 					<ol class="list-decimal space-y-1.5 pl-5 text-sm">
 						<li>Pastikan tidak ada siswa yang masih mengerjakan ujian. Bila sempat, selesaikan dulu penilaian esai.</li>
-						<li>Colokkan flashdisk.</li>
-						<li>Klik <b>Simpan ke flashdisk</b>, pilih flashdisk di panel kiri jendela Simpan, lalu klik <b>Save</b>.</li>
+						<template v-if="android">
+							<li>Klik <b>Simpan file</b>, pilih folder (mis. <b>Download</b> atau flashdisk OTG), lalu ketuk <b>Simpan</b>.</li>
+							<li>Kirim file itu ke perangkat baru: lewat kabel, flashdisk, atau Google Drive.</li>
+						</template>
+						<template v-else>
+							<li>Colokkan flashdisk.</li>
+							<li>Klik <b>Simpan file</b>, pilih flashdisk di panel kiri jendela Simpan, lalu klik <b>Save</b>.</li>
+						</template>
 					</ol>
 					<p class="text-xs text-muted">
-						Namanya otomatis diawali <b>NILUJI pindahan</b>, jadi mudah dikenali walau laptop tidak menampilkan ekstensi file. Laptop ini juga dicadangkan sekalian.
+						Namanya otomatis diawali <b>NILUJI pindahan</b>, jadi mudah dikenali walau ekstensi file tidak terlihat. Data perangkat ini juga dicadangkan sekalian.
 					</p>
 					<UAlert
 						v-if="simpanError"
@@ -243,17 +258,17 @@
 						icon="lucide:check"
 						title="File pindahan tersimpan"
 						:description="`${tersimpan.nama} (${formatSize(tersimpan.ukuran)}): ${ringkas(tersimpan.isi)}, ${tersimpan.gambar} gambar soal.`" />
-					<p class="font-mono text-xs text-muted break-all">
+					<p v-if="!android" class="font-mono text-xs text-muted break-all">
 						{{ tersimpan.path }}
 					</p>
 					<div class="space-y-1 text-sm">
 						<p class="font-medium text-highlighted">
-							Di laptop baru:
+							Di perangkat baru:
 						</p>
 						<ol class="list-decimal space-y-1 pl-5">
-							<li>Pasang NILUJI (versi yang sama dengan laptop ini).</li>
-							<li>Buka <b>Pengaturan › Backup & Reset › Ambil dari laptop lain</b>.</li>
-							<li>Pilih file <b>{{ tersimpan.nama.replace(/\.niluji$/, "") }}</b> dari flashdisk.</li>
+							<li>Pasang NILUJI di laptop, atau NILUJI Server di HP, dengan versi yang sama.</li>
+							<li>Buka <b>Pengaturan › Backup & Reset › Ambil dari perangkat lain</b>.</li>
+							<li>Pilih file <b>{{ tersimpan.nama.replace(/\.niluji$/, "") }}</b>.</li>
 						</ol>
 					</div>
 				</div>
@@ -268,8 +283,8 @@
 							@click="simpanOpen = false">
 							Batal
 						</UButton>
-						<UButton icon="lucide:save" :loading="menyimpan" @click="simpanKeFlashdisk">
-							Simpan ke flashdisk
+						<UButton icon="lucide:save" :loading="menyimpan" @click="simpanFile">
+							Simpan file
 						</UButton>
 					</template>
 					<template v-else>
@@ -289,11 +304,11 @@
 			</template>
 		</UModal>
 
-		<!-- Laptop baru -->
+		<!-- Perangkat baru -->
 		<UModal
 			v-model:open="ambilOpen"
-			title="Ambil dari laptop lain"
-			:description="rencana ? rencana.file : undefined"
+			title="Ambil dari perangkat lain"
+			:description="rencana && !android ? rencana.file : undefined"
 			:dismissible="!memproses"
 			:ui="{ content: 'max-w-3xl' }">
 			<template #body>
@@ -318,7 +333,7 @@
 							</UCard>
 							<UCard :ui="{ body: 'p-3 sm:p-3' }">
 								<p class="text-xs text-muted">
-									Laptop ini
+									Perangkat ini
 								</p>
 								<p class="text-sm font-medium text-highlighted">
 									{{ laptopKosong ? "Belum dipakai" : (rencana.isiLaptop.sekolah || "-") }}
@@ -338,12 +353,12 @@
 								variant="subtle"
 								icon="lucide:info"
 								:title="`${rencana.sesiBaru} hasil ujian akan ditambahkan`"
-								:description="`${rencana.siswaBaru} siswa baru. ${rencana.sesiSudahAda} hasil sudah ada di laptop ini dan tidak diubah. Cadangan dibuat otomatis lebih dulu.`" />
+								:description="`${rencana.siswaBaru} siswa baru. ${rencana.sesiSudahAda} hasil sudah ada di perangkat ini dan tidak diubah. Cadangan dibuat otomatis lebih dulu.`" />
 							<UEmpty
 								v-else
 								icon="lucide:check-check"
 								title="Tidak ada hasil baru untuk digabungkan"
-								:description="rencana.ujian.length ? 'Semua hasil di file ini sudah ada di laptop ini, atau ujiannya belum bisa dicocokkan (lihat keterangan).' : 'File ini belum berisi hasil ujian.'" />
+								:description="rencana.ujian.length ? 'Semua hasil di file ini sudah ada di perangkat ini, atau ujiannya belum bisa dicocokkan (lihat keterangan).' : 'File ini belum berisi hasil ujian.'" />
 							<UTable
 								v-if="rencana.ujian.length"
 								:data="rencana.ujian"
@@ -379,7 +394,7 @@
 								variant="subtle"
 								icon="lucide:triangle-alert"
 								:title="`${dilewati} ujian dilewati`"
-								description="Tarik Paket Sekolah kelas yang sama di laptop ini dulu, lalu ambil file ini lagi. Hasil yang sudah masuk tidak akan tergandakan." />
+								description="Tarik Paket Sekolah kelas yang sama di perangkat ini dulu, lalu ambil file ini lagi. Hasil yang sudah masuk tidak akan tergandakan." />
 							<UAlert
 								v-for="pesan in rencana.peringatan"
 								:key="pesan"
@@ -395,19 +410,19 @@
 								color="error"
 								variant="subtle"
 								icon="lucide:triangle-alert"
-								title="Data laptop ini akan diganti"
-								:description="`${ringkas(rencana.isiLaptop)} di laptop ini diganti dengan isi file. Cadangan dibuat otomatis lebih dulu dan bisa dikembalikan lewat Pulihkan › Sebelum perubahan. Bila laptop ini dipakai kelas lain, pilih Gabungkan.`" />
+								title="Data perangkat ini akan diganti"
+								:description="`${ringkas(rencana.isiLaptop)} di perangkat ini diganti dengan isi file. Cadangan dibuat otomatis lebih dulu dan bisa dikembalikan lewat Pulihkan › Sebelum perubahan. Bila perangkat ini dipakai kelas lain, pilih Gabungkan.`" />
 							<UCheckbox
 								v-if="!laptopKosong"
 								v-model="mengerti"
-								label="Saya mengerti data laptop ini akan diganti" />
+								label="Saya mengerti data perangkat ini akan diganti" />
 							<UAlert
 								v-else
 								color="primary"
 								variant="subtle"
 								icon="lucide:info"
-								title="Semua data dari file akan dipakai di laptop ini"
-								description="Setelah selesai, aplikasi dimuat ulang. Siswa menyambung lagi lewat QR baru karena alamat laptopnya berbeda." />
+								title="Semua data dari file akan dipakai di perangkat ini"
+								description="Setelah selesai, aplikasi dimuat ulang. Siswa menyambung lagi lewat QR baru karena alamat perangkatnya berbeda." />
 						</template>
 					</template>
 

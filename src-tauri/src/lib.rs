@@ -7,6 +7,7 @@ use tauri::Manager;
 
 mod backup;
 mod bank_soal;
+mod berkas_android;
 mod db;
 mod exam_session;
 mod exams;
@@ -602,6 +603,35 @@ async fn pindah_tampilkan(path: String) -> Result<(), String> {
 	pindah::tampilkan_di_folder(&path)
 }
 
+// Android: pemilih file memberi alamat content://, bukan path. File disalin lewat folder sementara
+// aplikasi supaya Pindah Laptop/Cadangan memakai perintah yang sama dengan desktop.
+// Lihat berkas_android.rs. Di desktop perintah ini tidak dipakai dan selalu menolak.
+const HANYA_ANDROID: &str = "Perintah ini hanya untuk NILUJI Server di Android.";
+
+#[tauri::command]
+async fn android_path_sementara(app: tauri::AppHandle, nama: String) -> Result<String, String> {
+	if !cfg!(target_os = "android") {
+		return Err(HANYA_ANDROID.to_string());
+	}
+	berkas_android::path_sementara(&app, &nama).map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn android_salin_dari_uri(app: tauri::AppHandle, alamat: String, nama: String) -> Result<String, String> {
+	if !cfg!(target_os = "android") {
+		return Err(HANYA_ANDROID.to_string());
+	}
+	berkas_android::salin_dari_uri(&app, &alamat, &nama).map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn android_salin_ke_uri(app: tauri::AppHandle, path: String, alamat: String) -> Result<(), String> {
+	if !cfg!(target_os = "android") {
+		return Err(HANYA_ANDROID.to_string());
+	}
+	berkas_android::salin_ke_uri(&app, std::path::Path::new(&path), &alamat)
+}
+
 // Platform, RAM, dan ruang kosong untuk Cek Kesiapan dan Mode Ringan.
 #[tauri::command]
 async fn info_perangkat(data_dir: tauri::State<'_, DataDir>) -> Result<perangkat::InfoPerangkat, String> {
@@ -791,6 +821,10 @@ pub fn run() {
 	let builder = builder
 		.plugin(tauri_plugin_updater::Builder::new().build())
 		.plugin(tauri_plugin_process::init());
+	// Android: membuka alamat content:// dari pemilih file (berkas_android.rs). Tanpa izin JS apa pun;
+	// hanya dipakai dari Rust.
+	#[cfg(target_os = "android")]
+	let builder = builder.plugin(tauri_plugin_fs::init());
 	builder
 		.setup(|app| {
 			#[cfg(desktop)]
@@ -966,6 +1000,9 @@ pub fn run() {
 			pindah_tampilkan,
 			info_perangkat,
 			matikan_server,
+			android_path_sementara,
+			android_salin_dari_uri,
+			android_salin_ke_uri,
 			reset_summary,
 			reset_all_data,
 			load_image_data_url,

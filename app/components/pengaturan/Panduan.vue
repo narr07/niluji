@@ -98,7 +98,7 @@
 		{ tanya: "Siswa pindah HP karena baterai habis?", jawab: "Buka menu Hasil Ujian pada paket ujian tersebut, lalu klik ikon Buka Kunci Perangkat pada baris nama siswa." },
 		{ tanya: "Bagaimana cara menggabungkan nilai PG dan Esai?", jawab: "Atur persentase Bobot Nilai PG saat membuat/mengedit ujian. Nilai Akhir muncul setelah semua jawaban esai dinilai di halaman Detail Siswa. Bobot 100% berarti Nilai Akhir hanya dari PG." },
 		{ tanya: "Bolehkah bobot PG dan esai diubah setelah siswa selesai ujian?", jawab: "Boleh. Buka Kelola Ujian, edit jadwalnya, lalu ubah Bobot Nilai PG (mis. dari 70% menjadi 40%, sehingga esai 60%). Nilai Akhir semua siswa langsung dihitung ulang dari nilai PG dan esai yang sudah ada; siswa tidak perlu mengerjakan ulang." },
-		{ tanya: "Kelas harus pindah laptop di tengah minggu ujian, bagaimana?", jawab: "Di laptop lama: Pengaturan › Backup & Reset › Simpan untuk pindah laptop, simpan file ke flashdisk. Di laptop baru: Ambil dari laptop lain, pilih file itu. Laptop baru yang belum dipakai menerima semua data; laptop yang sudah dipakai kelas lain cukup digabungkan hasil ujiannya (Tarik Paket Sekolah kelas itu dulu)." }
+		{ tanya: "Kelas harus pindah laptop atau HP di tengah minggu ujian, bagaimana?", jawab: "Di perangkat lama: Pengaturan › Backup & Reset › Simpan untuk pindah perangkat, simpan file ke flashdisk (di HP: ke Download, lalu kirim lewat kabel atau Google Drive). Di perangkat baru: Ambil dari perangkat lain, pilih file itu. Caranya sama di laptop dan HP. Perangkat baru yang belum dipakai menerima semua data; perangkat yang sudah dipakai kelas lain cukup digabungkan hasil ujiannya (Tarik Paket Sekolah kelas itu dulu)." }
 	];
 </script>
 
