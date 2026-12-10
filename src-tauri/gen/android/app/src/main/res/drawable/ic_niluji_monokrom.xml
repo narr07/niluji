@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo NILUJI (dari app-icon.svg) untuk ikon adaptif: kanvas 108dp, logo di area aman 66dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:translateX="21.5" android:translateY="21.75" android:scaleX="0.25" android:scaleY="0.25">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 36 56 L 36 200 A 20 20 0 0 0 76 200 L 76 56 A 20 20 0 0 0 36 56 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 38.68 66 L 118.68 204.56 A 20 20 0 0 0 153.32 184.56 L 73.32 46 A 20 20 0 0 0 38.68 66 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 172 64 A 20 20 0 1 0 212 64 A 20 20 0 1 0 172 64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M 150.14 208.7 L 218.14 140.7 A 20 20 0 0 0 189.86 112.42 L 121.86 180.42 A 20 20 0 0 0 150.14 208.7 Z" />
+    </group>
+</vector>

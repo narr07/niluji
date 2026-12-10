@@ -1,3 +1,4 @@
+import java.io.FileInputStream
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -14,6 +15,16 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Kunci tanda tangan dibaca dari keystore.properties (tidak pernah di-commit).
+// Lokasinya bisa diganti lewat variabel lingkungan NILUJI_SERVER_KEYSTORE_PROPERTIES.
+// Isi yang dibaca: storeFile, keyAlias, password. Tanpa file ini, build rilis tidak ditandatangani.
+val keystorePropertiesFile = file(System.getenv("NILUJI_SERVER_KEYSTORE_PROPERTIES") ?: rootProject.file("keystore.properties").path)
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
+}
+
 android {
     compileSdk = 37
     namespace = "com.narr07.niluji.server"
@@ -24,6 +35,16 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("password")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("password")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -39,6 +60,9 @@ android {
             }
         }
         getByName("release") {
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                enable = true
             }

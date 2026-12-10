@@ -69,7 +69,7 @@ class NilujiServerService : Service() {
       PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
     return NotificationCompat.Builder(this, SALURAN)
-      .setSmallIcon(R.mipmap.ic_launcher)
+      .setSmallIcon(R.drawable.ic_niluji_monokrom)
       .setContentTitle("Server ujian NILUJI aktif")
       .setContentText("Siswa bisa masuk ujian selama aplikasi ini berjalan. Ketuk untuk membuka.")
       .setOngoing(true)
