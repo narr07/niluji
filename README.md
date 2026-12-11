@@ -20,6 +20,7 @@
 <p align="center">
   <img src="https://img.shields.io/github/package-json/v/narr07/niluji" alt="Version" />
   <img src="https://img.shields.io/github/license/narr07/niluji" alt="License" />
+  <a href="https://github.com/narr07/niluji/releases"><img src="https://img.shields.io/github/downloads/narr07/niluji/total?label=Total%20unduhan" alt="Total unduhan GitHub Releases" /></a>
 </p>
 
 ---
