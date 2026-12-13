@@ -122,6 +122,14 @@ layar 01-dibuka
 PID=$(pid_aplikasi)
 echo "PID aplikasi: $PID"
 periksa "1. Aplikasi terbuka"
+cp "$(find src-tauri/gen/android/app/build/outputs/mapping -name mapping.txt | head -1)" "$HASIL/mapping.txt" 2> /dev/null || true
+# ML Kit harus terdaftar di build rilis (R8). Bila tidak, pemindaian QR crash di bingkai kamera pertama.
+if adb logcat -d | grep -q "Invalid component registrar"; then
+	GAGAL+=("1b. ML Kit tidak terdaftar (aturan R8)")
+	echo "| 1b. ML Kit terdaftar | ❌ Invalid component registrar |" >> "$LAPORAN"
+else
+	echo "| 1b. ML Kit terdaftar | ✅ |" >> "$LAPORAN"
+fi
 
 # 2. Ukuran tampilan dan ukuran huruf.
 adb shell wm density 560
@@ -190,16 +198,20 @@ fi
 
 # 7. Pindai QR lalu dibatalkan.
 adb shell pm grant "$PAKET" android.permission.CAMERA || true
-if ketuk_teks "Pindai QR"; then
-	sleep 5
+if ketuk_teks "Pindai QR Akses Ujian"; then
+	sleep 10
 	layar 07a-kamera
-	ketuk_teks "Batal" || true
+	if ! grep -q "Arahkan kamera" "$HASIL/07a-kamera.txt"; then GAGAL+=("7. Layar pindai QR tidak muncul"); fi
+	# Biarkan kamera mengirim bingkai beberapa detik: di sinilah crash ML Kit dulu terjadi.
+	sleep 8
+	ketuk_teks "Batal" || GAGAL+=("7. Tombol Batal tidak ada")
 	sleep 3
 	layar 07b-batal
-	ketuk_teks "Pindai QR" && sleep 5
+	ketuk_teks "Pindai QR Akses Ujian" && sleep 10
 	adb shell input keyevent KEYCODE_BACK
 	sleep 3
 	layar 07c-kembali-saat-memindai
+	if ! grep -q "Coba Ujian Contoh" "$HASIL/07c-kembali-saat-memindai.txt"; then GAGAL+=("7. Kembali saat memindai tidak kembali ke layar awal"); fi
 	periksa "7. Pindai QR dibatalkan"
 else
 	GAGAL+=("7. Tombol Pindai QR tidak ada")
