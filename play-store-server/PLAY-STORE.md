@@ -86,6 +86,8 @@ Pilih **All functionality is available without any special access**. Aplikasi ti
 
 ```text
 NILUJI Server runs a local exam server on the device. Open the app: the dashboard shows the server address (for example http://192.168.1.9) and an exam access QR code. Any phone or laptop on the same Wi-Fi can open that address in a browser to reach the student exam portal. Students, questions and exam schedules can be added from the Siswa, Bank Soal and Ujian menus. No account or internet connection is required.
+
+To see the student side on the same device without a second phone, open Chrome and go to http://127.0.0.1:8080/cbt while NILUJI Server is running.
 ```
 
 ### Iklan
