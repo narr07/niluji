@@ -43,7 +43,7 @@ Mode ujian yang lebih tertib
 - Tangkapan layar dan rekam layar diblokir.
 - Aplikasi meminta disematkan supaya siswa tidak berpindah ke aplikasi lain.
 - Layar terbagi diblokir dan jendela mengambang aplikasi lain disembunyikan.
-- Aplikasi tidak bisa dipakai selama Opsi pengembang atau USB debugging menyala.
+- Ujian tidak bisa dikerjakan selama Opsi pengembang atau USB debugging menyala.
 - Selama ujian hanya halaman dari server sekolah yang bisa dibuka.
 - Layar tetap menyala dan tombol kembali meminta konfirmasi.
 
@@ -52,7 +52,9 @@ Aman dan ringan
 - Tidak mengirim data ke pengembang. Jawaban hanya dikirim ke server ujian sekolah di jaringan lokal.
 - Ukuran unduhan kecil dan berjalan di Android 7.0 ke atas.
 
-Catatan: aplikasi ini membutuhkan server NILUJI Desktop yang berjalan di sekolah. Tanpa server itu aplikasi hanya menampilkan layar awal.
+Ingin mencoba dulu? Ketuk "Coba Ujian Contoh" di layar awal untuk latihan 5 soal tanpa server.
+
+Catatan: ujian sungguhan membutuhkan server NILUJI yang berjalan di sekolah.
 ```
 
 ### Grafik
@@ -69,14 +71,27 @@ Aplikasi memblokir tangkapan layar, jadi screenshot tidak bisa diambil langsung 
 
 ### Akses aplikasi
 
-Pilih **All or some functionality is restricted** lalu tulis:
+Aplikasi tidak memakai akun, email, atau sandi. Peninjau Google cukup diberi petunjuk memakai **Ujian Contoh** (ada sejak v1.13.0).
+
+Di Play Console: **Konten aplikasi > Akses aplikasi > Kelola**, pilih **All or some functionality is restricted**, lalu **Tambahkan petunjuk**:
+
+| Kolom | Isi |
+| :--- | :--- |
+| Nama petunjuk | `Sample exam (no login)` |
+| Nama pengguna / Sandi | Kosongkan. Bila ada pilihan "Tidak perlu nama pengguna atau sandi", centang. |
+| Informasi lain | Teks di bawah |
 
 ```text
-NILUJI Siswa is a client for school exams. It connects only to a NILUJI Desktop exam server running on the school's local Wi-Fi network (for example http://192.168.1.10). There is no public server and no account login.
+No account, username or password is needed. The app has no login.
 
-Without a server on the same network the app shows its start screen: the QR scan button (camera permission prompt) and the server address field. Entering any address that is not a local network address shows the message "Bukan alamat jaringan lokal". Entering a local address with no server shows "Server tidak bisa dihubungi".
+To review the app without a school server:
+1. Open NILUJI Siswa.
+2. On the start screen, tap "Coba Ujian Contoh" (Try sample exam).
+3. The sample exam has 5 questions and runs fully on the device. Pick answers, use "Berikutnya" (Next), then tap "Selesai" (Finish) and "Ya, selesai" to see the score.
+4. Android may ask to pin the app ("Pin app?"); this is the exam lock feature. Either choice works. Press Back and tap "Keluar" (Exit) to leave the exam.
 
-To test the full flow, run NILUJI Desktop (free, https://niluji.permadi.dev) on a Windows PC on the same Wi-Fi, create an exam, then scan the "QR Akses Ujian" shown on its dashboard.
+Real school exams need a NILUJI exam server on the school's local Wi-Fi (an address like 192.168.1.10, or the QR code shown by the exam supervisor). Without that server, entering an address shows "Server tidak bisa dihubungi" (server cannot be reached); this is expected and not an error.
+Note: during real server exams the app is blocked while Developer options or USB debugging is on. The start screen and the sample exam are not blocked.
 ```
 
 ### Iklan
@@ -126,13 +141,12 @@ Yang **tidak** dikumpulkan: lokasi, kontak, foto/video (kamera hanya memindai QR
 
 Tidak ada izin sensitif yang membutuhkan formulir deklarasi khusus.
 
-## 4. Catatan rilis v1.11.1
+## 4. Catatan rilis v1.13.0
 
 ```text
-- Aplikasi diblokir selama Opsi pengembang atau USB debugging menyala.
-- Layar terbagi diblokir saat ujian, dan jendela mengambang aplikasi lain disembunyikan.
-- Tangkapan layar dan rekam layar diblokir sejak aplikasi dibuka.
-- Ukuran unduhan lebih kecil.
+- Baru: Coba Ujian Contoh, latihan 5 soal tanpa server sekolah.
+- Perbaikan: aplikasi tidak lagi berhenti saat ukuran tampilan atau ukuran huruf diubah.
+- Pindai QR punya tombol Batal.
 ```
 
 ## 5. Urutan rilis

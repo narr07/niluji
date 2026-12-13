@@ -1,5 +1,12 @@
 # Catatan Perubahan NILUJI Siswa
 
+## v1.13.0 (2026-12-13)
+
+- Baru: tombol **Coba Ujian Contoh** di layar awal. Ujian contoh berisi 5 soal, berjalan di HP tanpa server sekolah, dan jawabannya tidak dikirim ke mana pun.
+- Perbaikan: aplikasi tidak lagi dimulai ulang atau berhenti saat ukuran tampilan, ukuran huruf, atau tebal huruf di HP diubah.
+- Pindai QR kini menampilkan bingkai dan tombol **Batal**. Tombol kembali juga membatalkan pemindaian, tidak menutup aplikasi.
+- Opsi pengembang dan USB debugging kini hanya memblokir ujian dari server. Layar awal dan ujian contoh tetap bisa dibuka.
+
 ## v1.11.1 (2026-12-05)
 
 Versi aplikasi Android kini mengikuti versi NILUJI Desktop.

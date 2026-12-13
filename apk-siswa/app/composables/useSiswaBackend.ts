@@ -24,17 +24,24 @@ export const useSiswaBackend = () => {
 	const openExam = (address: string) => invoke<null>("open_exam", { address });
 
 	// Plugin pemindai hanya ada di Android/iOS, jadi dimuat saat dibutuhkan saja.
-	const scanQr = async (): Promise<ScanResult> => {
+	const scanQr = async (onCameraOpen?: () => void): Promise<ScanResult> => {
 		const scanner = await import("@tauri-apps/plugin-barcode-scanner");
 		let permission = await scanner.checkPermissions();
 		if (permission !== "granted") permission = await scanner.requestPermissions();
 		if (permission !== "granted") return { status: "denied" };
+		onCameraOpen?.();
 		try {
-			const result = await scanner.scan({ windowed: false, cameraDirection: "back", formats: [scanner.Format.QRCode] });
+			// Kamera tampil di belakang halaman (windowed), jadi halaman bisa menampilkan bingkai dan tombol Batal.
+			const result = await scanner.scan({ windowed: true, cameraDirection: "back", formats: [scanner.Format.QRCode] });
 			return { status: "ok", content: result.content };
 		} catch {
 			return { status: "cancelled" };
 		}
+	};
+
+	const cancelScan = async () => {
+		const scanner = await import("@tauri-apps/plugin-barcode-scanner");
+		await scanner.cancel();
 	};
 
 	const openCameraSettings = async () => {
@@ -42,5 +49,5 @@ export const useSiswaBackend = () => {
 		await scanner.openAppSettings();
 	};
 
-	return { appInfo, checkServer, openExam, scanQr, openCameraSettings };
+	return { appInfo, checkServer, openExam, scanQr, cancelScan, openCameraSettings };
 };

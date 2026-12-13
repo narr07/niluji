@@ -37,7 +37,11 @@ trap selesai EXIT
 
 pid_aplikasi() { adb shell pidof "$PAKET" 2> /dev/null | tr -d '\r' || true; }
 jumlah_crash() { adb logcat -b crash -d 2> /dev/null | grep -c "$PAKET" || true; }
-layar() { adb exec-out screencap -p > "$HASIL/$1.png" 2> /dev/null || true; }
+# Aplikasi memblokir tangkapan layar (FLAG_SECURE), jadi yang disimpan adalah teks yang tampil di layar.
+layar() {
+	adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 0
+	adb exec-out cat /sdcard/ui.xml 2> /dev/null | grep -o 'text="[^"]*"' | sed 's/^text="//; s/"$//' | grep -v '^$' > "$HASIL/$1.txt" || true
+}
 buka() { adb shell am start -W -n "$PAKET/.MainActivity" > /dev/null; sleep "${1:-6}"; }
 
 # Hasil langkah: lolos bila crash tidak bertambah dan (bila diminta) PID tetap sama.
@@ -78,13 +82,19 @@ ketuk_teks() {
 import re, sys, xml.etree.ElementTree as ET
 pohon = ET.parse(sys.argv[1])
 cari = sys.argv[2].lower()
+# Urutan: teks sama persis, lalu diawali teks itu, lalu memuat teks itu.
+uji = [lambda t: t == cari, lambda t: t.startswith(cari), lambda t: cari in t]
+simpul = []
 for n in pohon.iter("node"):
-    label = (n.get("text") or "") + " " + (n.get("content-desc") or "")
-    if cari in label.lower():
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-        if x2 > x1 and y2 > y1:
-            print((x1 + x2) // 2, (y1 + y2) // 2)
-            break
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds") or "[0,0][0,0]"))
+    if x2 > x1 and y2 > y1:
+        label = [(n.get(k) or "").strip().lower() for k in ("text", "content-desc", "hint")]
+        simpul.append((label, ((x1 + x2) // 2, (y1 + y2) // 2)))
+for cocok in uji:
+    hit = next((p for label, p in simpul if any(t and cocok(t) for t in label)), None)
+    if hit:
+        print(*hit)
+        break
 PY
 )
 	if [ -z "$titik" ]; then
@@ -158,7 +168,7 @@ if ketuk_teks "Coba Ujian Contoh"; then
 	layar 06a-contoh-dibuka
 	for _ in 1 2 3 4 5; do
 		# Pilih jawaban pertama lalu ke soal berikutnya.
-		ketuk_teks "A." || true
+		ketuk_teks "A. " || true
 		sleep 1
 		ketuk_teks "Berikutnya" || true
 		sleep 1

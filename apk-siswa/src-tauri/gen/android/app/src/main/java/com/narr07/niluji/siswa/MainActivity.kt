@@ -24,21 +24,27 @@ import androidx.core.view.WindowInsetsControllerCompat
  *   daftar aplikasi terbaru juga ikut kosong.
  * - Layar tetap menyala.
  * - Jendela mengambang dari aplikasi lain (chat head, overlay) disembunyikan di Android 12+.
- * - Opsi pengembang atau USB debugging yang menyala memblokir aplikasi sampai dimatikan.
  * - Saat portal ujian dari server terbuka: aplikasi meminta disematkan (screen pinning),
  *   bilah sistem disembunyikan, layar terbagi diblokir, dan tombol kembali meminta konfirmasi.
+ *   Opsi pengembang atau USB debugging yang menyala memblokir ujian sampai dimatikan.
+ * - Ujian contoh (halaman /contoh milik aplikasi) berjalan dengan mode yang sama, kecuali blokir
+ *   opsi pengembang, supaya siapa pun bisa mencoba aplikasi tanpa server sekolah.
+ * - Di luar ujian, tombol kembali lebih dulu ditawarkan ke halaman (misalnya untuk membatalkan
+ *   pemindaian QR). Bila halaman tidak memakainya, aplikasi ditutup seperti biasa.
  *
  * Penyematan memakai fitur bawaan Android. Pada HP biasa Android menampilkan konfirmasi,
  * dan siswa yang menolak tetap bisa mengerjakan ujian tanpa disematkan.
  */
 class MainActivity : TauriActivity() {
   private var webView: WebView? = null
-  private var inExam = false
+  private var exam: Ujian? = null
+  private val inExam get() = exam != null
   private var blocker: AlertDialog? = null
   private var blockerReason: Blokir? = null
   private val handler = Handler(Looper.getMainLooper())
 
   private enum class Blokir { PENGEMBANG, LAYAR_TERBAGI }
+  private enum class Ujian { SERVER, CONTOH }
 
   // Tombol kembali diatur sendiri, bukan diteruskan ke riwayat WebView.
   override val handleBackNavigation: Boolean = false
@@ -55,10 +61,16 @@ class MainActivity : TauriActivity() {
     override fun handleOnBackPressed() {
       if (inExam) {
         confirmLeaveExam()
-      } else {
-        isEnabled = false
-        onBackPressedDispatcher.onBackPressed()
-        isEnabled = true
+        return
+      }
+      val view = webView
+      if (view == null) {
+        closeScreen()
+        return
+      }
+      // Halaman menjawab "true" bila tombol kembali sudah dipakainya sendiri.
+      view.evaluateJavascript("(function(){try{return !!(window.__nilujiKembali && window.__nilujiKembali());}catch(e){return false;}})()") { handled ->
+        if (handled != "true" && !isFinishing) closeScreen()
       }
     }
   }
@@ -98,18 +110,32 @@ class MainActivity : TauriActivity() {
     syncBlocker()
   }
 
-  /** Portal ujian adalah halaman http dari server, bukan halaman bawaan aplikasi. */
-  private fun isExamUrl(url: String?): Boolean {
-    if (url.isNullOrBlank()) return false
+  private fun closeScreen() {
+    backCallback.isEnabled = false
+    onBackPressedDispatcher.onBackPressed()
+    backCallback.isEnabled = true
+  }
+
+  /**
+   * Portal ujian adalah halaman http dari server, bukan halaman bawaan aplikasi.
+   * Ujian contoh adalah halaman /contoh milik aplikasi sendiri.
+   */
+  private fun examOf(url: String?): Ujian? {
+    if (url.isNullOrBlank()) return null
     val uri = Uri.parse(url)
-    val host = uri.host ?: return false
-    return uri.scheme == "http" && !host.equals(APP_HOST, ignoreCase = true) && host != "localhost"
+    val host = uri.host ?: return null
+    if (host.equals(APP_HOST, ignoreCase = true)) {
+      return if ((uri.path ?: "").startsWith("/contoh")) Ujian.CONTOH else null
+    }
+    return if (uri.scheme == "http" && host != "localhost") Ujian.SERVER else null
   }
 
   private fun syncExamMode() {
-    val nowInExam = isExamUrl(webView?.url)
-    if (nowInExam == inExam) return
-    inExam = nowInExam
+    val now = examOf(webView?.url)
+    if (now == exam) return
+    val wasInExam = inExam
+    exam = now
+    if (inExam == wasInExam) return
     if (inExam) {
       hideSystemBars()
       try {
@@ -135,7 +161,7 @@ class MainActivity : TauriActivity() {
   }
 
   private fun currentBlock(): Blokir? = when {
-    developerOptionsOn() -> Blokir.PENGEMBANG
+    exam == Ujian.SERVER && developerOptionsOn() -> Blokir.PENGEMBANG
     inExam && isInMultiWindowMode -> Blokir.LAYAR_TERBAGI
     else -> null
   }
@@ -155,7 +181,7 @@ class MainActivity : TauriActivity() {
       Blokir.PENGEMBANG -> builder
         .setTitle("Matikan Opsi Pengembang")
         .setMessage(
-          "Opsi pengembang atau USB debugging di HP ini sedang menyala. Selama menyala, NILUJI Siswa tidak bisa dipakai untuk ujian.\n\n" +
+          "Opsi pengembang atau USB debugging di HP ini sedang menyala. Selama menyala, ujian tidak bisa dikerjakan.\n\n" +
             "Buka Pengaturan, matikan sakelar Opsi pengembang (Developer options) di bagian paling atas, lalu kembali ke aplikasi ini."
         )
         .setPositiveButton("Buka Pengaturan") { _, _ -> openDeveloperSettings() }
@@ -173,7 +199,8 @@ class MainActivity : TauriActivity() {
   private fun openDeveloperSettings() {
     // Saat disematkan Android tidak mengizinkan membuka aplikasi lain, jadi lepas dulu.
     leaveLockTask()
-    inExam = false
+    // Saat kembali ke aplikasi, mode ujian dipasang lagi pada pengecekan berikutnya.
+    exam = null
     val intents = listOf(
       Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
       Intent(Settings.ACTION_SETTINGS)
@@ -189,9 +216,13 @@ class MainActivity : TauriActivity() {
   }
 
   private fun confirmLeaveExam() {
+    val contoh = exam == Ujian.CONTOH
     AlertDialog.Builder(this)
-      .setTitle("Keluar dari ujian?")
-      .setMessage("Jawaban yang sudah tersimpan tetap aman di server. Anda bisa masuk lagi dengan alamat dan token yang sama selama waktu ujian masih ada.")
+      .setTitle(if (contoh) "Keluar dari ujian contoh?" else "Keluar dari ujian?")
+      .setMessage(
+        if (contoh) "Jawaban ujian contoh tidak disimpan." else
+          "Jawaban yang sudah tersimpan tetap aman di server. Anda bisa masuk lagi dengan alamat dan token yang sama selama waktu ujian masih ada."
+      )
       .setNegativeButton("Lanjutkan Ujian", null)
       .setPositiveButton("Keluar") { _, _ ->
         leaveLockTask()
