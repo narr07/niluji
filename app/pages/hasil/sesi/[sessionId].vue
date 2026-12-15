@@ -36,12 +36,25 @@
 		presence?: { kind: "keluar" | "kembali", at: number, duration: number | null }[]
 	}
 
+	// Ringkasan siswa lain di paket yang sama, untuk tombol Sebelumnya/Berikutnya.
+	interface SiswaPaket {
+		sessionId: number
+		studentName: string
+		class: string | null
+		subject: string
+		jenis: string | null
+		submittedAt: number | null
+		essayPending?: number
+	}
+
 	const route = useRoute();
+	const router = useRouter();
 	const sessionId = computed(() => Number(route.params.sessionId));
 
 	const detail = ref<SessionDetail | null>(null);
 	const loading = ref(false);
 	const activeTab = ref("0");
+	const atas = useTemplateRef<HTMLElement>("atas");
 
 	const breadcrumbItems = computed(() => [
 		{ label: "Hasil Ujian", icon: "lucide:bar-chart-3", to: "/hasil" },
@@ -81,14 +94,50 @@
 		{ label: `Esai (${essayItems.value.length})`, slot: "essay" as const }
 	]);
 
-	const load = async () => {
-		loading.value = true;
+	// Daftar siswa diambil dengan perintah dan saringan yang sama dengan halaman Hasil
+	// (kelas, mapel, jenis), jadi urutannya sama dengan tabel yang dilihat guru.
+	const siswaPaket = ref<SiswaPaket[]>([]);
+	const loadSiswaPaket = async () => {
+		const d = detail.value;
+		if (!d) return;
 		try {
-			detail.value = await invoke<SessionDetail>("get_exam_session_detail", { sessionId: sessionId.value });
-		} finally {
-			loading.value = false;
+			const semua = await invoke<SiswaPaket[]>("list_exam_sessions");
+			siswaPaket.value = semua.filter((s) => s.class === d.class && s.subject === d.subject && (s.jenis ?? null) === (d.jenis ?? null));
+		} catch {
+			// Navigasi antarsiswa hanya pelengkap; halaman tetap bisa dipakai tanpanya.
+			siswaPaket.value = [];
 		}
 	};
+
+	const load = async () => {
+		const id = sessionId.value;
+		loading.value = true;
+		try {
+			const hasil = await invoke<SessionDetail>("get_exam_session_detail", { sessionId: id });
+			// Abaikan jawaban lama bila guru sudah pindah ke siswa lain sebelum data ini datang.
+			if (id !== sessionId.value) return;
+			detail.value = hasil;
+		} finally {
+			if (id === sessionId.value) loading.value = false;
+		}
+		await loadSiswaPaket();
+	};
+
+	const posisi = computed(() => siswaPaket.value.findIndex((s) => s.sessionId === sessionId.value));
+	const siswaSebelumnya = computed(() => (posisi.value > 0 ? siswaPaket.value[posisi.value - 1] : undefined));
+	const siswaBerikutnya = computed(() =>
+		posisi.value >= 0 && posisi.value < siswaPaket.value.length - 1 ? siswaPaket.value[posisi.value + 1] : undefined
+	);
+
+	// Siswa yang sudah mengumpulkan tetapi masih punya jawaban esai tanpa nilai, dicari mulai
+	// dari siswa sesudahnya lalu memutar ke awal daftar.
+	const perluDinilai = (s: SiswaPaket) => Boolean(s.submittedAt && s.essayPending) && s.sessionId !== sessionId.value;
+	const jumlahPerluDinilai = computed(() => siswaPaket.value.filter(perluDinilai).length);
+	const berikutnyaPerluDinilai = computed(() => {
+		const list = siswaPaket.value;
+		const mulai = posisi.value + 1;
+		return [...list.slice(mulai), ...list.slice(0, Math.max(mulai, 0))].find(perluDinilai);
+	});
 
 	// Kolom nilai langsung terisi: nilai yang tersimpan, nilai awal ujian untuk jawaban yang
 	// belum dinilai, atau nilai minimal untuk soal yang tidak dijawab. Tetap harus disimpan guru.
@@ -99,8 +148,15 @@
 		return item.studentAnswer?.trim() ? range : (detail.value?.essayMin ?? 0);
 	};
 
+	// Kunci draf adalah id soal, dan siswa satu paket memakai soal yang sama. Draf dikosongkan
+	// setiap kali siswa berganti supaya nilai siswa sebelumnya tidak terbawa.
 	const drafts = reactive<Record<number, number | undefined>>({});
+	let draftsSessionId: number | null = null;
 	watch(essayItems, (items) => {
+		if (draftsSessionId !== sessionId.value) {
+			for (const key of Object.keys(drafts)) Reflect.deleteProperty(drafts, key);
+			draftsSessionId = sessionId.value;
+		}
 		for (const item of items) {
 			if (!(item.questionId in drafts)) drafts[item.questionId] = nilaiAwal(item);
 		}
@@ -151,6 +207,48 @@
 		}
 	};
 
+	// Pindah siswa memakai replace, jadi tombol kembali tetap membawa guru ke daftar siswa.
+	// Nilai esai yang belum disimpan tidak dibuang diam-diam: guru ditanya dulu.
+	const tujuanPindah = ref<SiswaPaket | null>(null);
+	const konfirmasiPindah = computed({
+		get: () => tujuanPindah.value !== null,
+		set: (buka: boolean) => {
+			if (!buka) tujuanPindah.value = null;
+		}
+	});
+
+	const bukaSiswa = (s: SiswaPaket) => router.replace(`/hasil/sesi/${s.sessionId}`);
+
+	const pindahSiswa = (s: SiswaPaket | undefined) => {
+		if (!s || savingAll.value) return;
+		if (perluDisimpan.value.length) {
+			tujuanPindah.value = s;
+			return;
+		}
+		bukaSiswa(s);
+	};
+
+	const simpanLaluPindah = async () => {
+		const tujuan = tujuanPindah.value;
+		if (!tujuan) return;
+		await saveAllGrades();
+		tujuanPindah.value = null;
+		// Bila ada nilai yang gagal disimpan, tetap di siswa ini supaya pesan galatnya terbaca.
+		if (!gradeError.value) bukaSiswa(tujuan);
+	};
+
+	const pindahTanpaSimpan = () => {
+		const tujuan = tujuanPindah.value;
+		tujuanPindah.value = null;
+		if (tujuan) bukaSiswa(tujuan);
+	};
+
+	watch(sessionId, async () => {
+		gradeError.value = "";
+		await load();
+		atas.value?.scrollIntoView({ block: "start" });
+	});
+
 	const { exportStudentDetailXlsx, safeName } = useHasilExport();
 	const exporting = ref(false);
 
@@ -178,6 +276,33 @@
 				</template>
 
 				<template #right>
+					<UFieldGroup v-if="siswaPaket.length > 1 && posisi >= 0">
+						<UTooltip :text="siswaSebelumnya ? `Sebelumnya: ${siswaSebelumnya.studentName}` : 'Ini siswa pertama'">
+							<UButton
+								icon="lucide:chevron-left"
+								color="neutral"
+								variant="soft"
+								aria-label="Siswa sebelumnya"
+								:disabled="!siswaSebelumnya"
+								@click="pindahSiswa(siswaSebelumnya)" />
+						</UTooltip>
+						<UButton
+							color="neutral"
+							variant="soft"
+							class="tabular-nums pointer-events-none"
+							:tabindex="-1">
+							{{ posisi + 1 }}/{{ siswaPaket.length }}
+						</UButton>
+						<UTooltip :text="siswaBerikutnya ? `Berikutnya: ${siswaBerikutnya.studentName}` : 'Ini siswa terakhir'">
+							<UButton
+								icon="lucide:chevron-right"
+								color="neutral"
+								variant="soft"
+								aria-label="Siswa berikutnya"
+								:disabled="!siswaBerikutnya"
+								@click="pindahSiswa(siswaBerikutnya)" />
+						</UTooltip>
+					</UFieldGroup>
 					<UButton
 						icon="lucide:download"
 						variant="soft"
@@ -191,6 +316,7 @@
 		</template>
 
 		<template #body>
+			<div ref="atas" />
 			<UBreadcrumb :items="breadcrumbItems" class="mb-4" />
 
 			<div v-if="detail" class="space-y-6">
@@ -376,10 +502,81 @@
 					color="error"
 					variant="subtle"
 					:title="gradeError" />
+
+				<!-- Pindah siswa tanpa kembali ke daftar. Ada di bawah karena guru selesai menilai
+				     esai terakhir di bagian bawah halaman. -->
+				<UCard v-if="siswaPaket.length > 1 && posisi >= 0" :ui="{ body: 'p-3 sm:p-3' }">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<UButton
+							icon="lucide:chevron-left"
+							color="neutral"
+							variant="soft"
+							class="min-w-0 max-w-full sm:max-w-[40%]"
+							:disabled="!siswaSebelumnya || savingAll"
+							@click="pindahSiswa(siswaSebelumnya)">
+							<span class="truncate">{{ siswaSebelumnya ? siswaSebelumnya.studentName : "Siswa pertama" }}</span>
+						</UButton>
+						<p class="text-sm text-muted tabular-nums">
+							Siswa {{ posisi + 1 }} dari {{ siswaPaket.length }}
+						</p>
+						<UButton
+							trailing-icon="lucide:chevron-right"
+							:color="siswaBerikutnya ? 'primary' : 'neutral'"
+							:variant="siswaBerikutnya ? 'solid' : 'soft'"
+							class="min-w-0 max-w-full sm:max-w-[40%]"
+							:disabled="!siswaBerikutnya || savingAll"
+							@click="pindahSiswa(siswaBerikutnya)">
+							<span class="truncate">{{ siswaBerikutnya ? siswaBerikutnya.studentName : "Siswa terakhir" }}</span>
+						</UButton>
+					</div>
+					<div v-if="essayItems.length" class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-default pt-3">
+						<p class="text-sm text-muted">
+							{{ jumlahPerluDinilai ? `${jumlahPerluDinilai} siswa lain masih punya esai yang belum dinilai.` : "Semua siswa lain yang sudah mengumpulkan sudah dinilai esainya." }}
+						</p>
+						<UButton
+							v-if="berikutnyaPerluDinilai"
+							icon="lucide:clipboard-pen"
+							color="warning"
+							variant="soft"
+							size="sm"
+							:disabled="savingAll"
+							@click="pindahSiswa(berikutnyaPerluDinilai)">
+							Ke yang belum dinilai: {{ berikutnyaPerluDinilai.studentName }}
+						</UButton>
+					</div>
+				</UCard>
 			</div>
 			<div v-else-if="loading" class="text-center text-muted py-20">
 				Memuat...
 			</div>
+
+			<UModal
+				v-model:open="konfirmasiPindah"
+				:title="`${perluDisimpan.length} nilai esai belum disimpan`"
+				:ui="{ content: 'max-w-md' }">
+				<template #body>
+					<div class="space-y-4">
+						<p class="text-sm text-muted">
+							Nilai esai {{ detail?.studentName }} belum disimpan. Simpan dulu sebelum pindah ke {{ tujuanPindah?.studentName }}?
+						</p>
+						<div class="flex flex-wrap justify-end gap-2">
+							<UButton variant="soft" color="neutral" @click="konfirmasiPindah = false">
+								Batal
+							</UButton>
+							<UButton
+								variant="soft"
+								color="warning"
+								:disabled="savingAll"
+								@click="pindahTanpaSimpan">
+								Pindah tanpa menyimpan
+							</UButton>
+							<UButton icon="lucide:save" :loading="savingAll" @click="simpanLaluPindah">
+								Simpan & lanjut
+							</UButton>
+						</div>
+					</div>
+				</template>
+			</UModal>
 		</template>
 	</UDashboardPanel>
 </template>
