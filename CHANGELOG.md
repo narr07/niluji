@@ -1,5 +1,13 @@
 # Catatan Perubahan
 
+## v1.14.0 (2026-12-15)
+
+Rilis ini mempercepat pemeriksaan nilai, terutama esai, di musim penilaian akhir semester.
+
+- **Pindah siswa tanpa kembali ke daftar** (Hasil › Detail & Koreksi). Tombol **Sebelumnya** dan **Berikutnya** ada di bilah atas (selalu terlihat) dan di bawah halaman setelah esai terakhir, lengkap dengan nama siswa dan posisi "Siswa 3 dari 28". Urutannya sama dengan tabel di halaman Hasil, dan tab yang sedang dibuka (Esai atau PG) tetap terbuka.
+- **Ke yang belum dinilai.** Satu tombol langsung membuka siswa berikutnya yang sudah mengumpulkan tetapi esainya belum dinilai, beserta jumlah siswa yang masih menunggu.
+- **Nilai tidak hilang saat pindah.** Bila masih ada nilai esai yang belum disimpan, guru ditanya dulu: **Simpan & lanjut**, pindah tanpa menyimpan, atau batal.
+
 ## v1.13.0 (2026-12-08)
 
 Rilis ini untuk sekolah yang harus memindahkan kelas ke laptop lain di tengah minggu ujian, tanpa kehilangan hasil ujian.

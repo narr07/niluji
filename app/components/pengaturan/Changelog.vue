@@ -9,10 +9,21 @@
 
 	const riwayat: ChangelogEntry[] = [
 		{
+			title: "Periksa Esai Siswa demi Siswa",
+			date: "2026-12-15",
+			badge: "v1.14.0",
+			badgeColor: "success",
+			perubahan: [
+				"Tombol Sebelumnya dan Berikutnya di Detail & Koreksi: pindah siswa tanpa kembali ke daftar, urutannya sama dengan tabel Hasil.",
+				"Tombol Ke yang belum dinilai langsung membuka siswa berikutnya yang esainya belum diberi nilai.",
+				"Bila ada nilai esai yang belum disimpan, guru ditanya dulu: Simpan & lanjut, pindah tanpa menyimpan, atau batal."
+			]
+		},
+		{
 			title: "Pindah Laptop & Gabung Hasil Ujian",
 			date: "2026-12-08",
 			badge: "v1.13.0",
-			badgeColor: "success",
+			badgeColor: "primary",
 			perubahan: [
 				"Simpan untuk pindah laptop: semua data dan gambar soal dalam satu file NILUJI pindahan di flashdisk, lengkap dengan panduan langkah.",
 				"Ambil dari laptop lain: laptop kosong menerima semua data, laptop yang sudah dipakai kelas lain cukup digabungkan hasil ujiannya tanpa menimpa data.",
