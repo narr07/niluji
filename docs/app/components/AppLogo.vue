@@ -1,5 +1,5 @@
 <script setup lang="ts">
-	const { version } = useAppConfig();
+	const version = useVersiTerbaru();
 </script>
 
 <template>

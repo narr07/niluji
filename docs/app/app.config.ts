@@ -1,3 +1,5 @@
+import pkg from "../../package.json";
+
 export default defineAppConfig({
 	ui: {
 		colors: {
@@ -26,7 +28,8 @@ export default defineAppConfig({
 		siteName: "Dokumentasi NILUJI"
 	},
 	repository: "narr07/niluji",
-	version: "1.14.0",
+	// Versi saat situs dibangun; di browser diganti versi rilis terbaru (useVersiTerbaru).
+	version: pkg.version,
 	header: {
 		title: "NILUJI",
 		to: "/",
