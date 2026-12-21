@@ -57,12 +57,13 @@ periksa() {
 }
 
 # Elemen layar dicari lewat pohon aksesibilitas (isi WebView ikut terbaca), lalu diketuk.
+# TERAKHIR=1 memilih kecocokan terakhir (menu samping yang terbuka ada di akhir halaman).
 ketuk_teks() {
 	adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 1
 	adb exec-out cat /sdcard/ui.xml > "$HASIL/ui.xml" 2> /dev/null || return 1
 	local titik
 	titik=$(python3 - "$HASIL/ui.xml" "$1" << 'PY'
-import re, sys, xml.etree.ElementTree as ET
+import os, re, sys, xml.etree.ElementTree as ET
 cari = sys.argv[2].lower()
 uji = [lambda t: t == cari, lambda t: t.startswith(cari), lambda t: cari in t]
 simpul = []
@@ -72,15 +73,22 @@ for n in ET.parse(sys.argv[1]).iter("node"):
         label = [(n.get(k) or "").strip().lower() for k in ("text", "content-desc", "hint")]
         simpul.append((label, ((x1 + x2) // 2, (y1 + y2) // 2)))
 for cocok in uji:
-    hit = next((p for label, p in simpul if any(t and cocok(t) for t in label)), None)
+    hit = [p for label, p in simpul if any(t and cocok(t) for t in label)]
     if hit:
-        print(*hit)
+        print(*(hit[-1] if os.environ.get("TERAKHIR") else hit[0]))
         break
 PY
 )
 	[ -n "$titik" ] || return 1
 	# shellcheck disable=SC2086
 	adb shell input tap $titik
+}
+
+# Di layar ponsel menu samping tertutup: buka dulu, lalu ketuk menunya. Tanpa ini "Siswa" bisa
+# mengenai kartu statistik di Dashboard dan menu lain tidak terlihat.
+ke_menu() {
+	ketuk_teks "Open sidebar" && sleep 2
+	TERAKHIR=1 ketuk_teks "$1"
 }
 
 layar() {
@@ -135,13 +143,15 @@ sleep 4
 
 # 4. Pindah halaman lewat menu.
 for menu in Siswa "Bank Soal" Ujian Hasil Pengaturan Dashboard; do
-	if ketuk_teks "$menu"; then sleep 3; layar "04-menu-${menu// /-}"; else echo "Menu tidak ketemu: $menu"; fi
+	if ke_menu "$menu"; then sleep 3; layar "04-menu-${menu// /-}"; else echo "Menu tidak ketemu: $menu"; fi
 done
 periksa "4. Membuka menu Siswa, Bank Soal, Ujian, Hasil, Pengaturan" "$PID"
 
 # 4b. Data contoh, persis seperti yang akan dicoba peninjau Play: isi, siswa contoh masuk dengan
 #     token CONTOH, lalu hapus lagi. Sekalian mengambil screenshot toko (folder toko/).
 api() { curl -sS --max-time 10 -o "$HASIL/api.json" -w '%{http_code}' -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:18080$1"; }
+ke_menu Dashboard
+sleep 3
 if ketuk_teks "Isi data contoh"; then
 	sleep 6
 	layar 04b-data-contoh
@@ -163,7 +173,7 @@ if ketuk_teks "Isi data contoh"; then
 		sleep 6
 		n=1
 		for menu in Dashboard Siswa "Bank Soal" Ujian Hasil; do
-			ketuk_teks "$menu" && sleep 4 && adb exec-out screencap -p > "$HASIL/toko/screenshot-$jenis-$n.png"
+			ke_menu "$menu" && sleep 4 && adb exec-out screencap -p > "$HASIL/toko/screenshot-$jenis-$n.png"
 			n=$((n + 1))
 		done
 	done
@@ -171,7 +181,7 @@ if ketuk_teks "Isi data contoh"; then
 	adb shell wm density reset
 	sleep 6
 
-	ketuk_teks Dashboard; sleep 4
+	ke_menu Dashboard; sleep 4
 	if ketuk_teks "Hapus data contoh"; then
 		sleep 8
 		KODE_LOGIN=$(api /api/login '{"nisn":"0000000001"}')
@@ -209,10 +219,11 @@ periksa "5c. Tombol Kembali (server tetap hidup)" "$PID"
 buka 5
 
 # 6. Monkey: sentuhan dan tombol acak. Monkey bisa saja menekan "Matikan server", jadi yang
-#    diperiksa hanya crash/ANR, bukan server menjawab.
+#    diperiksa hanya crash/ANR, bukan server menjawab. Crash launcher emulator (monkey sesekali
+#    pindah ke layar utama) tidak dihitung.
 adb shell monkey -p "$PAKET" --throttle 150 --pct-syskeys 5 --pct-appswitch 5 -s 42 -v 2000 > "$HASIL/monkey.txt" 2>&1 || true
 sleep 3
-if grep -q "// CRASH\|// NOT RESPONDING" "$HASIL/monkey.txt"; then
+if grep -q "// CRASH: $PAKET\|// NOT RESPONDING: $PAKET" "$HASIL/monkey.txt"; then
 	GAGAL+=("6. Monkey menemukan crash/ANR")
 	catat "6. Monkey 2000 kejadian" "❌ lihat monkey.txt"
 else
