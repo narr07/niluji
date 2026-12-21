@@ -89,7 +89,14 @@ PY
 ke_menu() {
 	local _
 	for _ in 1 2 3; do
-		ketuk_teks "Open sidebar" && sleep 2 && TERAKHIR=1 ketuk_teks "$1" && return 0
+		if ketuk_teks "Open sidebar" && sleep 2 && TERAKHIR=1 ketuk_teks "$1"; then
+			sleep 2
+			# Memilih halaman yang sedang dibuka tidak menutup menu samping, padahal selama terbuka
+			# isi halaman di belakangnya tidak terbaca. Tutup dengan Esc.
+			adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+			adb exec-out cat /sdcard/ui.xml 2> /dev/null | grep -q 'Close sidebar' && adb shell input keyevent KEYCODE_ESCAPE && sleep 1
+			return 0
+		fi
 		# Halaman seperti Pengaturan tidak punya tombol menu samping: mundur satu halaman.
 		adb shell input keyevent KEYCODE_BACK
 		sleep 3
