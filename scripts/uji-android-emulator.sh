@@ -34,6 +34,9 @@ echo "APK: $APK"
 adb install -r "$APK"
 adb shell pm grant "$PAKET" android.permission.POST_NOTIFICATIONS || true
 adb logcat -c || true
+# Tunggu emulator tenang: tema warna sistem yang baru diterapkan membuat ulang activity, dan bila
+# itu terjadi di detik pertama aplikasi dibuka (sebelum Tauri siap) aplikasi gagal mulai.
+sleep 90
 adb shell am start -W -n "$PAKET/.MainActivity"
 
 adb forward tcp:18080 tcp:8080

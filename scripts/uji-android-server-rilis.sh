@@ -87,8 +87,16 @@ PY
 # Di layar ponsel menu samping tertutup: buka dulu, lalu ketuk menunya. Tanpa ini "Siswa" bisa
 # mengenai kartu statistik di Dashboard dan menu lain tidak terlihat.
 ke_menu() {
-	ketuk_teks "Open sidebar" && sleep 2
-	TERAKHIR=1 ketuk_teks "$1"
+	local _
+	for _ in 1 2 3; do
+		ketuk_teks "Open sidebar" && sleep 2 && TERAKHIR=1 ketuk_teks "$1" && return 0
+		# Halaman seperti Pengaturan tidak punya tombol menu samping: mundur satu halaman.
+		adb shell input keyevent KEYCODE_BACK
+		sleep 3
+		# Bila Kembali memindahkan aplikasi ke latar, bawa lagi ke depan.
+		buka 3
+	done
+	return 1
 }
 
 layar() {
@@ -148,7 +156,7 @@ adb shell settings put system font_scale 1.0
 sleep 4
 
 # 4. Pindah halaman lewat menu.
-for menu in Siswa "Bank Soal" Ujian Hasil Pengaturan Dashboard; do
+for menu in Siswa "Bank Soal" "Kelola Ujian" "Hasil Ujian" Pengaturan Dashboard; do
 	if ke_menu "$menu"; then sleep 3; layar "04-menu-${menu// /-}"; else echo "Menu tidak ketemu: $menu"; fi
 done
 periksa "4. Membuka menu Siswa, Bank Soal, Ujian, Hasil, Pengaturan" "$PID"
@@ -178,7 +186,7 @@ if ketuk_teks "Isi data contoh"; then
 		adb shell wm density "$dpi"
 		sleep 6
 		n=1
-		for menu in Dashboard Siswa "Bank Soal" Ujian Hasil; do
+		for menu in Dashboard Siswa "Bank Soal" "Kelola Ujian" "Hasil Ujian"; do
 			ke_menu "$menu" && sleep 4 && adb exec-out screencap -p > "$HASIL/toko/screenshot-$jenis-$n.png"
 			n=$((n + 1))
 		done
