@@ -105,6 +105,12 @@ adb logcat -c || true
 adb logcat -b crash -c || true
 adb forward tcp:18080 tcp:8080
 
+# Emulator yang baru menyala masih menerapkan tema warna sistem dan memperbarui Play Services.
+# Tema baru membuat ulang activity; kalau itu terjadi di detik-detik pertama aplikasi dibuka
+# (sebelum Tauri siap), aplikasi gagal mulai. Di HP asli hal ini hanya terjadi bila tema/wallpaper
+# diganti tepat saat aplikasi dibuka, jadi tunggu emulator tenang dulu.
+sleep 90
+
 # 1. Dibuka, server menjawab.
 buka 5
 for _ in $(seq 1 60); do sehat && break; sleep 2; done
