@@ -262,6 +262,13 @@
 
 				<DashboardStatsGrid :stats="stats" />
 
+				<DashboardDataContoh
+					v-if="dashboardStats"
+					:kosong="dashboardStats.students === 0 && exams.length === 0"
+					:ada-contoh="!!cariUjianContoh(exams)"
+					:port="info?.port"
+					@berubah="refresh" />
+
 				<!-- Live Active Exams & Session Monitor -->
 				<div class="grid gap-6 lg:grid-cols-3">
 					<UCard class="lg:col-span-2">

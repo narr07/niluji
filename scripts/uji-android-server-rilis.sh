@@ -139,6 +139,59 @@ for menu in Siswa "Bank Soal" Ujian Hasil Pengaturan Dashboard; do
 done
 periksa "4. Membuka menu Siswa, Bank Soal, Ujian, Hasil, Pengaturan" "$PID"
 
+# 4b. Data contoh, persis seperti yang akan dicoba peninjau Play: isi, siswa contoh masuk dengan
+#     token CONTOH, lalu hapus lagi. Sekalian mengambil screenshot toko (folder toko/).
+api() { curl -sS --max-time 10 -o "$HASIL/api.json" -w '%{http_code}' -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:18080$1"; }
+if ketuk_teks "Isi data contoh"; then
+	sleep 6
+	layar 04b-data-contoh
+	KODE_LOGIN=$(api /api/login '{"nisn":"0000000001"}')
+	KODE_JOIN=$(api /api/exam/join '{"token":"CONTOH","nisn":"0000000001","deviceToken":"uji-emulator"}')
+	if [ "$KODE_LOGIN" = 200 ] && [ "$KODE_JOIN" = 200 ]; then
+		catat "4b. Data contoh: siswa masuk dengan token CONTOH" "✅"
+	else
+		GAGAL+=("4b. Data contoh: login $KODE_LOGIN, join $KODE_JOIN")
+		catat "4b. Data contoh: siswa masuk dengan token CONTOH" "❌ login $KODE_LOGIN, join $KODE_JOIN ($(head -c 200 "$HASIL/api.json"))"
+	fi
+
+	# Screenshot toko: ponsel 1080×1920 dan tablet 10" 1920×1200, berisi data contoh saja.
+	mkdir -p "$HASIL/toko"
+	for ukuran in "ponsel 1080x1920 420" "tablet 1920x1200 240"; do
+		read -r jenis wm dpi <<< "$ukuran"
+		adb shell wm size "$wm"
+		adb shell wm density "$dpi"
+		sleep 6
+		n=1
+		for menu in Dashboard Siswa "Bank Soal" Ujian Hasil; do
+			ketuk_teks "$menu" && sleep 4 && adb exec-out screencap -p > "$HASIL/toko/screenshot-$jenis-$n.png"
+			n=$((n + 1))
+		done
+	done
+	adb shell wm size reset
+	adb shell wm density reset
+	sleep 6
+
+	ketuk_teks Dashboard; sleep 4
+	if ketuk_teks "Hapus data contoh"; then
+		sleep 8
+		KODE_LOGIN=$(api /api/login '{"nisn":"0000000001"}')
+		if [ "$KODE_LOGIN" != 200 ]; then
+			catat "4c. Hapus data contoh (sesi ikut di-reset)" "✅"
+		else
+			GAGAL+=("4c. Siswa contoh masih ada setelah dihapus")
+			catat "4c. Hapus data contoh (sesi ikut di-reset)" "❌ siswa contoh masih bisa login"
+		fi
+	else
+		GAGAL+=("4c. Tombol Hapus data contoh tidak ketemu")
+		catat "4c. Hapus data contoh (sesi ikut di-reset)" "❌ tombol tidak ketemu"
+	fi
+	layar 04c-data-contoh-dihapus
+else
+	GAGAL+=("4b. Tombol Isi data contoh tidak ketemu")
+	catat "4b. Data contoh: siswa masuk dengan token CONTOH" "❌ tombol tidak ketemu"
+fi
+periksa "4d. Setelah data contoh" "$PID"
+
 # 5. Latar, dibuat ulang, tombol Kembali.
 adb shell input keyevent KEYCODE_HOME
 sleep 4

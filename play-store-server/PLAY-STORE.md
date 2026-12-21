@@ -5,7 +5,7 @@ Bahan dan jawaban formulir Play Console untuk aplikasi `com.narr07.niluji.server
 ## 1. Sebelum mulai
 
 - **Akun Play Console**: akun yang sama dengan NILUJI Siswa.
-- **Akun pribadi wajib uji tertutup dulu**: minimal **12 penguji** ikut uji tertutup selama **14 hari berturut-turut** sebelum Play mengizinkan rilis produksi. Aturan ini berlaku per aplikasi, jadi NILUJI Server juga perlu uji tertutupnya sendiri. Guru-guru di gugus bisa jadi penguji.
+- **Uji tertutup tidak wajib**: syarat 12 penguji selama 14 hari hanya untuk akun pribadi yang dibuat setelah November 2023. Akun ini sudah lama, dan NILUJI Siswa juga langsung masuk Produksi. Kalau Play Console tetap memintanya, baru jalankan uji tertutup.
 - **Target API**: 37, minimal Android 10 (API 29). Sudah memenuhi syarat Play.
 - **Kebijakan privasi**: `https://niluji.permadi.dev/referensi/kebijakan-privasi-server`. Halaman ini baru tayang setelah perubahan di folder `docs/` masuk ke `main` dan situs dokumentasi diterbitkan ulang. Pastikan tautannya sudah bisa dibuka sebelum mengisi formulir.
 
@@ -87,7 +87,7 @@ Pilih **All functionality is available without any special access**. Aplikasi ti
 ```text
 NILUJI Server runs a local exam server on the device. Open the app: the dashboard shows the server address (for example http://192.168.1.9) and an exam access QR code. Any phone or laptop on the same Wi-Fi can open that address in a browser to reach the student exam portal. Students, questions and exam schedules can be added from the Siswa, Bank Soal and Ujian menus. No account or internet connection is required.
 
-To see the student side on the same device without a second phone, open Chrome and go to http://127.0.0.1:8080/cbt while NILUJI Server is running.
+To try it quickly: on the dashboard tap "Isi data contoh". This adds 3 sample students, 5 questions and one active exam. Then, on the same device, open Chrome and go to http://127.0.0.1/cbt (the dashboard card shows the exact address; if port 80 is unavailable it is http://127.0.0.1:8080/cbt). Enter NISN 0000000001, then token CONTOH, to take the sample exam. The result appears in the Hasil Ujian menu. "Hapus data contoh" removes the sample data again.
 ```
 
 ### Iklan
