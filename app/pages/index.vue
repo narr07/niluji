@@ -260,14 +260,14 @@
 					:description="perangkatKurang"
 					:actions="[{ label: 'Cek Kesiapan', to: '/pengaturan/perangkat', color: 'warning', variant: 'outline' }]" />
 
-				<DashboardStatsGrid :stats="stats" />
-
 				<DashboardDataContoh
 					v-if="dashboardStats"
 					:kosong="dashboardStats.students === 0 && exams.length === 0"
 					:ada-contoh="!!cariUjianContoh(exams)"
 					:port="info?.port"
 					@berubah="refresh" />
+
+				<DashboardStatsGrid :stats="stats" />
 
 				<!-- Live Active Exams & Session Monitor -->
 				<div class="grid gap-6 lg:grid-cols-3">

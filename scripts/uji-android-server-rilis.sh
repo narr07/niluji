@@ -99,6 +99,20 @@ ke_menu() {
 	return 1
 }
 
+# Seperti ketuk_teks, tetapi menggulir ke bawah dulu bila elemennya belum terlihat di layar.
+ketuk_gulir() {
+	local _ ukuran lebar tinggi
+	ukuran=$(adb shell wm size | tail -1 | grep -o '[0-9]*x[0-9]*')
+	lebar=${ukuran%x*}
+	tinggi=${ukuran#*x}
+	for _ in 1 2 3 4 5 6; do
+		ketuk_teks "$1" && return 0
+		adb shell input swipe $((lebar / 2)) $((tinggi * 7 / 10)) $((lebar / 2)) $((tinggi * 3 / 10)) 300
+		sleep 1
+	done
+	return 1
+}
+
 layar() {
 	adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || return 0
 	adb exec-out cat /sdcard/ui.xml 2> /dev/null | grep -o 'text="[^"]*"\|content-desc="[^"]*"' | sed 's/^[a-z-]*="//; s/"$//' | grep -v '^$' > "$HASIL/$1.txt" || true
@@ -166,7 +180,7 @@ periksa "4. Membuka menu Siswa, Bank Soal, Ujian, Hasil, Pengaturan" "$PID"
 api() { curl -sS --max-time 10 -o "$HASIL/api.json" -w '%{http_code}' -H 'Content-Type: application/json' -d "$2" "http://127.0.0.1:18080$1"; }
 ke_menu Dashboard
 sleep 3
-if ketuk_teks "Isi data contoh"; then
+if ketuk_gulir "Isi data contoh"; then
 	sleep 6
 	layar 04b-data-contoh
 	KODE_LOGIN=$(api /api/login '{"nisn":"0000000001"}')
@@ -196,7 +210,7 @@ if ketuk_teks "Isi data contoh"; then
 	sleep 6
 
 	ke_menu Dashboard; sleep 4
-	if ketuk_teks "Hapus data contoh"; then
+	if ketuk_gulir "Hapus data contoh"; then
 		sleep 8
 		KODE_LOGIN=$(api /api/login '{"nisn":"0000000001"}')
 		if [ "$KODE_LOGIN" != 200 ]; then
