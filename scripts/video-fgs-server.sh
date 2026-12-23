@@ -40,7 +40,11 @@ adb shell input keyevent KEYCODE_SLEEP
 sleep 4
 adb shell dumpsys power | grep -m1 'mWakefulness=' | tee "$HASIL/layar.txt"
 grep -q Asleep "$HASIL/layar.txt" || { echo "Layar tidak mati" >&2; exit 1; }
-node scripts/video-fgs-siswa.mjs "$HASIL/siswa"
+mkdir -p "$HASIL/siswa"
+node scripts/video-fgs-siswa.mjs "$HASIL/siswa" &
+SISWA_PID=$!
+for _ in $(seq 1 180); do [ -f "$HASIL/siswa/durasi.txt" ] && break; sleep 1; done
+[ -f "$HASIL/siswa/durasi.txt" ] || { echo "Siswa tidak selesai menjawab" >&2; exit 1; }
 adb shell dumpsys power | grep -m1 'mWakefulness=' | tee -a "$HASIL/layar.txt"
 grep -c Asleep "$HASIL/layar.txt" | grep -qx 2 || { echo "Layar menyala selama siswa mengerjakan" >&2; exit 1; }
 
@@ -54,20 +58,41 @@ REKAM=$!
 sleep 1
 tutup_dialog
 wait $REKAM || true
+touch "$HASIL/siswa/selesai"
+wait $SISWA_PID
 adb pull /sdcard/server-3.mp4 "$HASIL/server-3.mp4"
 
 # Gabung dengan keterangan bahasa Inggris (dibaca peninjau Play).
 FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 SISWA=$(find "$HASIL/siswa" -name '*.webm' | head -1)
-printf 'NILUJI Server\nlocal exam server\n\nkeeps serving students\nwhile the screen is off' > "$HASIL/t0.txt"
-printf '1. Teacher phone: server running.\nOngoing notification\n"Server ujian NILUJI aktif".' > "$HASIL/t1.txt"
-printf '2. The teacher phone\nscreen is turned OFF.' > "$HASIL/t2.txt"
-printf '3. Student device on the same Wi-Fi\nlogs in and answers questions\nwhile the server screen is off.' > "$HASIL/t3.txt"
-printf '4. Screen on again: Pantau Langsung\nshows the answers were received.' > "$HASIL/t4.txt"
-kartu() { echo "color=c=0x111827:s=720x1280:d=$2:r=30,drawtext=fontfile=$FONT:textfile=$HASIL/$1:fontcolor=white:fontsize=40:line_spacing=14:x=(w-tw)/2:y=(h-th)/2"; }
-klip() { echo "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:white,fps=30,setsar=1,format=yuv420p,drawtext=fontfile=$FONT:textfile=$HASIL/$1:fontcolor=white:fontsize=30:line_spacing=10:box=1:boxcolor=0x111827@0.85:boxborderw=18:x=(w-tw)/2:y=h-th-60"; }
+# Setiap baris keterangan satu drawtext dari file sendiri: tanpa escape, dan ffmpeg 6.x tidak
+# menggambar kotak di karakter baris baru.
+teks() { # ukuran y_awal jarak opsi_tambahan baris...
+	local ukuran=$1 y0=$2 jarak=$3 opsi=$4 out="" i=0 f
+	shift 4
+	for baris in "$@"; do
+		f=$(mktemp "$HASIL/teks-XXXXXX")
+		printf '%s' "${baris:- }" > "$f"
+		out+=",drawtext=fontfile=$FONT:textfile=$f:fontcolor=white:fontsize=$ukuran:x=(w-tw)/2:y=$y0+$i*$jarak$opsi"
+		i=$((i + 1))
+	done
+	echo "$out"
+}
+kartu() { # durasi baris...
+	local d=$1
+	shift
+	echo "color=c=0x111827:s=720x1280:d=$d:r=30$(teks 40 "(h-$#*62)/2" 62 "" "$@")"
+}
+klip() { # baris...
+	echo "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:white,fps=30,setsar=1,format=yuv420p$(teks 30 "h-80-$#*52" 52 ":box=1:boxcolor=0x111827@0.85:boxborderw=12" "$@")"
+}
+K0=$(kartu 3 "NILUJI Server" "local exam server" "" "keeps serving students" "while the screen is off")
+A=$(klip "1. Teacher phone: server running." "Ongoing notification" "\"Server ujian NILUJI aktif\".")
+K2=$(kartu 3 "2. The teacher phone" "screen is turned OFF.")
+B=$(klip "3. Student device on the same Wi-Fi" "logs in and answers questions" "while the server screen is off.")
+C=$(klip "4. Screen on again: Pantau Langsung" "shows the answers were received.")
 ffmpeg -y -loglevel error \
-	-i "$HASIL/server-1.mp4" -i "$SISWA" -i "$HASIL/server-3.mp4" \
-	-filter_complex "$(kartu t0.txt 3)[k0];[0:v]$(klip t1.txt)[a];$(kartu t2.txt 3)[k2];[1:v]$(klip t3.txt)[b];[2:v]$(klip t4.txt)[c];[k0][a][k2][b][c]concat=n=5:v=1:a=0[v]" \
+	-i "$HASIL/server-1.mp4" -t "$(cat "$HASIL/siswa/durasi.txt")" -i "$SISWA" -i "$HASIL/server-3.mp4" \
+	-filter_complex "$K0[k0];[0:v]$A[a];$K2[k2];[1:v]$B[b];[2:v]$C[c];[k0][a][k2][b][c]concat=n=5:v=1:a=0[v]" \
 	-map "[v]" -c:v libx264 -preset medium -crf 23 -movflags +faststart "$HASIL/niluji-server-fgs.mp4"
 ls -la "$HASIL"
