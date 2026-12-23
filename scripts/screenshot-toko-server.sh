@@ -42,10 +42,20 @@ PY
 	adb shell input tap $titik
 }
 
+# Dialog sistem "... isn't responding" dari aplikasi bawaan emulator menutupi layar: tutup.
+tutup_dialog() {
+	adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+	if adb exec-out cat /sdcard/ui.xml 2> /dev/null | grep -q "isn't responding"; then
+		ketuk_teks "Close app" || ketuk_teks "Wait"
+		sleep 2
+	fi
+}
+
 # Di layar lebar menu samping selalu tampil; di ponsel buka dulu lewat "Open sidebar".
 ke_menu() {
 	local _
 	for _ in 1 2 3; do
+		tutup_dialog
 		if { ketuk_teks "Open sidebar" && sleep 2 && TERAKHIR=1 ketuk_teks "$1"; } || TERAKHIR=1 ketuk_teks "$1"; then
 			sleep 2
 			adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -66,6 +76,7 @@ ketuk_gulir() {
 	lebar=${ukuran%x*}
 	tinggi=${ukuran#*x}
 	for _ in 1 2 3 4 5 6; do
+		tutup_dialog
 		ketuk_teks "$1" && return 0
 		adb shell input swipe $((lebar / 2)) $((tinggi * 7 / 10)) $((lebar / 2)) $((tinggi * 3 / 10)) 300
 		sleep 1
@@ -73,7 +84,7 @@ ketuk_gulir() {
 	return 1
 }
 
-potret() { adb exec-out screencap -p > "$HASIL/$1.png" 2> /dev/null && echo "Potret: $1"; }
+potret() { tutup_dialog; adb exec-out screencap -p > "$HASIL/$1.png" 2> /dev/null && echo "Potret: $1"; }
 
 # Bilah status rapi: jam 07.30, baterai penuh, WiFi penuh, tanpa ikon notifikasi.
 bilah_demo() {
@@ -91,6 +102,9 @@ APK=$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
 echo "APK: $APK"
 adb install -r "$APK"
 adb shell pm grant "$PAKET" android.permission.POST_NOTIFICATIONS || true
+# Aplikasi bawaan emulator yang sering tidak merespons; dialog galat sistem disembunyikan.
+adb shell pm disable-user --user 0 com.google.android.googlesdksetup > /dev/null 2>&1 || true
+adb shell settings put global hide_error_dialogs 1 || true
 adb shell dumpsys package com.google.android.webview | grep -m1 versionName | tee "$HASIL/webview.txt"
 adb forward tcp:18080 tcp:8080
 
