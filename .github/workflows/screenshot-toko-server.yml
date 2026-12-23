@@ -1,0 +1,73 @@
+name: Screenshot Play NILUJI Server
+
+# Screenshot Google Play dari emulator Android 15 berisi data contoh (bukan data siswa asli).
+# Jalan saat skrip/workflow ini berubah di branch android-server, atau manual.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - android-server
+    paths:
+      - scripts/screenshot-toko-server.sh
+      - .github/workflows/screenshot-toko-server.yml
+
+jobs:
+  screenshot:
+    name: Emulator Android 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Android NDK
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build APK (x86_64, debug)
+        run: bun run tauri android build --apk --debug --target x86_64
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ambil screenshot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash scripts/screenshot-toko-server.sh
+
+      - name: Simpan screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-toko-server
+          path: screenshot-toko/
+          if-no-files-found: ignore
