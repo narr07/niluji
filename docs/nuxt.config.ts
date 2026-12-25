@@ -107,7 +107,7 @@ export default defineNuxtConfig({
 		serverBundle: "local",
 		fallbackToApi: false,
 		clientBundle: {
-			scan: true,
+			scan: { globInclude: ["app/**/*.vue", "app/**/*.ts", "content/**/*.md", "content/**/*.yml"] },
 			sizeLimitKb: 512,
 			icons: [
 				"lucide:rocket",

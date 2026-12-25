@@ -11,63 +11,118 @@ orientation: horizontal
 :hero-background
 
 #title
-Ujian Sekolah [100% Offline]{.text-primary} Tanpa Ribet Server.
+Ujian sekolah [tanpa internet]{.text-primary}, cukup satu laptop guru.
 
 #description
-**NILUJI** mengubah satu laptop guru atau komputer proktor menjadi server ujian lokal siap pakai. Siswa mengerjakan soal lewat browser HP atau laptop melalui WiFi sekolah tanpa kuota internet, lengkap dengan Kartu Peserta + PIN, Kunci Perangkat (*Single-Device Lock*), dan Analisis Pengecoh.
+**NILUJI** menjadikan laptop guru sebagai pusat ujian. Siswa mengerjakan lewat browser HP atau laptop di WiFi sekolah, dan nilainya langsung keluar.
 
 #links
   :::u-button
   ---
-  to: /memulai/instalasi
+  icon: i-lucide-download
   size: xl
-  trailing-icon: i-lucide-arrow-right
+  to: /rilis
   ---
-  Mulai Panduan
+  Unduh gratis
   :::
 
   :::u-button
   ---
-  icon: i-lucide-download
   color: neutral
   variant: outline
+  to: /memulai/langkah-awal
   size: xl
-  to: /rilis
+  trailing-icon: i-lucide-arrow-right
   ---
-  Unduh Installer
+  Lihat 7 langkah pertama
   :::
 
 #default
-  :::prose-pre
-  ---
-  code: |
-    [PC Proktor: NILUJI Desktop]
-      ├── Database Lokal : SQLite (WAL Mode + Auto-Backup 14 Hari)
-      ├── Server Ujian   : HTTP Axum LAN (http://192.168.1.10/cbt)
-      ├── Keamanan Sesi  : Token Ujian + PIN 6 Digit + Single-Device Lock
-      └── Analisis Nilai : Bobot PG/Esai + Sebaran Opsi A/B/C/D/Kosong
-  filename: Arsitektur Jaringan Lokal NILUJI
-  ---
+  :adegan-ujian
+::
 
-  ```txt [Arsitektur Jaringan Lokal NILUJI]
-  [PC Proktor: NILUJI Desktop]
-    ├── Database Lokal : SQLite (WAL Mode + Auto-Backup 14 Hari)
-    ├── Server Ujian   : HTTP Axum LAN (http://192.168.1.10/cbt)
-    ├── Keamanan Sesi  : Token Ujian + PIN 6 Digit + Single-Device Lock
-    └── Analisis Nilai : Bobot PG/Esai + Sebaran Opsi A/B/C/D/Kosong
-  ```
+::u-page-section
+#default
+  :::versi-baru{nama="NILUJI" catatan="/rilis"}
   :::
 ::
 
-::u-page-section{class="dark:bg-neutral-950"}
+::u-page-section
 #title
-Tonton Video Tutorial Lengkap (2 Menit 37 Detik)
+Dari soal sampai nilai
 
 #description
-Panduan langkah demi langkah bersuara Bahasa Indonesia—mulai dari menyalakan server lokal, mencetak kartu peserta QR + PIN, impor soal bergambar, pengerjaan di Portal CBT, pantauan pengawas real-time, hingga **pemeriksaan soal Pilihan Ganda, koreksi Esai manual, munculnya Nilai Akhir Ujian (`88,5`), dan Analisis Pengecoh**.
+Empat langkah yang dikerjakan guru setiap kali ujian. Gambar memakai data contoh.
 
 #default
-<div class="max-w-5xl mx-auto rounded-2xl overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-2xl bg-neutral-950">
+  :::cara-kerja
+  ---
+  langkah:
+    - ikon: i-lucide-file-up
+      judul: Masukkan soal
+      teks: Impor naskah Word, PDF, atau Excel. Soal, pilihan, kunci, dan gambarnya terbaca sendiri.
+      to: /panduan-guru/impor-dan-ekspor-soal
+      layar:
+        jenis: tabel
+        judul: Pratinjau impor soal
+        kolom: [No, Soal, Kunci, Status]
+        baris:
+          - ["1", "Hasil dari 24 × 5 adalah", "C", "ok:Siap"]
+          - ["2", "Bangun yang punya 6 sisi", "A", "ok:Siap"]
+          - ["3", "Sudut siku-siku besarnya", "-", "tunggu:Cek manual"]
+          - ["4", "Bentuk desimal dari 3/4", "B", "ok:Siap"]
+        tombol: Impor ke Bank Soal
+    - ikon: i-lucide-projector
+      judul: Tampilkan token
+      teks: Buat jadwal ujian, lalu tampilkan QR dan token di layar kelas.
+      to: /panduan-pengawas/jadwal-dan-token
+      layar:
+        jenis: formulir
+        judul: Buat Ujian Baru
+        isian:
+          - { label: Kelas dan mapel, nilai: "Kelas 5, Matematika" }
+          - { label: Durasi, nilai: 60 menit }
+          - { label: Bobot, nilai: "PG 70%, esai 30%" }
+        tombol: Buat ujian
+        hasil: "Token: K7M2QX"
+    - ikon: i-lucide-smartphone
+      judul: Siswa mengerjakan
+      teks: Siswa masuk dengan NISN dan token. Setiap jawaban langsung tersimpan di laptop guru.
+      to: /panduan-siswa/portal-cbt
+      layar:
+        jenis: hp
+        judul: Matematika
+        hasil: "42:15"
+        soal: "4. Bentuk desimal dari 3/4 adalah ..."
+        opsi: ["0,25", "0,75", "1,25", "3,4"]
+        pilih: 1
+        tombol: Berikutnya
+    - ikon: i-lucide-chart-column
+      judul: Nilai keluar
+      teks: Pilihan ganda dinilai otomatis. Guru memberi nilai esai, lalu mengunduh rekapnya.
+      to: /panduan-pengawas/penilaian-dan-analisis
+      layar:
+        jenis: tabel
+        judul: Hasil Ujian Kelas 5
+        kolom: [Siswa, PG, Esai, Nilai Akhir]
+        baris:
+          - [Siswa A, "90", "80", "ok:87"]
+          - [Siswa B, "85", "75", "ok:82"]
+          - [Siswa C, "78", "-", "tunggu:Menunggu esai"]
+        tombol: Export Excel
+  ---
+  :::
+::
+
+::u-page-section
+#title
+Tonton dulu, 2,5 menit
+
+#description
+Video bersuara dari menyalakan aplikasi sampai nilai akhir keluar.
+
+#default
+<div class="max-w-4xl mx-auto w-full rounded-2xl overflow-hidden border border-default shadow-xl bg-neutral-950">
   <video controls preload="metadata" poster="/images/tutorial-poster.png" class="w-full aspect-video">
     <source src="/video/niluji-tutorial-lengkap.mp4" type="video/mp4">
     Browser Anda tidak mendukung pemutar video HTML5.
@@ -75,150 +130,114 @@ Panduan langkah demi langkah bersuara Bahasa Indonesia—mulai dari menyalakan s
 </div>
 ::
 
-::u-page-section{class="dark:bg-neutral-950"}
+::u-page-section
 #title
-Dirancang Khusus untuk Kebutuhan Nyata Ruang Ujian Sekolah
-
-#links
-  :::u-button
-  ---
-  color: neutral
-  size: lg
-  to: /memulai/langkah-awal
-  trailingIcon: i-lucide-arrow-right
-  variant: subtle
-  ---
-  Lihat 7 Langkah Persiapan Ujian
-  :::
+Tetap aman saat ada kendala di kelas
 
 #features
   :::u-page-feature
   ---
   icon: i-lucide-wifi-off
+  to: /panduan-siswa/portal-cbt
   ---
   #title
-  100% Berjalan Tanpa Internet
+  WiFi putus sebentar
 
   #description
-  Tidak bergantung pada sinyal seluler maupun bandwidth internet sekolah. Cukup satu router WiFi lokal, puluhan hingga ratusan siswa dapat ujian serentak dengan respons instan.
+  Jawaban dikirim ulang otomatis, jadi siswa tidak perlu mengulang.
   :::
 
   :::u-page-feature
   ---
-  icon: i-lucide-shield-check
+  icon: i-lucide-battery-low
+  to: /panduan-pengawas/pantauan-dan-aksi
   ---
   #title
-  Kunci Perangkat & PIN Peserta
+  HP siswa mati
 
   #description
-  Setiap siswa memiliki PIN 6 digit pada Kartu Peserta. Sesi ujian otomatis terkunci pada perangkat pertama yang login dan waktu dihitung dari server untuk mencegah kecurangan.
+  Pengawas membuka kunci perangkat, lalu siswa melanjutkan di HP lain dengan jawaban yang sama.
   :::
 
   :::u-page-feature
   ---
   icon: i-lucide-radio
+  to: /panduan-pengawas/pantauan-dan-aksi
   ---
   #title
-  Kontrol Pengawas Real-Time
+  Siswa keluar dari halaman ujian
 
   #description
-  Pantau progres pengerjaan PG dan Esai secara langsung. Pengawas dapat membuka kunci perangkat jika HP siswa mati, menambah waktu +10 menit, atau memaksa kumpul dari layar utama.
+  Pantau Langsung menandai siapa yang keluar, berapa lama, dan soal yang sedang dibuka.
   :::
 
   :::u-page-feature
   ---
-  icon: i-lucide-file-text
+  icon: i-lucide-laptop
+  to: /referensi/backup-dan-keamanan
   ---
   #title
-  Impor Soal Word, Excel & Markdown
+  Harus pindah laptop
 
   #description
-  Impor naskah ujian dari Microsoft Word (.docx) beserta kunci jawaban, tabel Excel/CSV, atau Markdown (.md) lengkap dengan gambar di tengah soal dan gambar pada opsi A-E.
+  Semua data dibawa dalam satu file lewat flashdisk, termasuk hasil ujian yang sudah masuk.
   :::
 
   :::u-page-feature
   ---
-  icon: i-lucide-bar-chart-3
+  icon: i-lucide-key-round
+  to: /panduan-pengawas/penilaian-dan-analisis
   ---
   #title
-  Bobot Nilai & Analisis Pengecoh
+  Kunci jawaban salah
 
   #description
-  Gabungkan nilai Pilihan Ganda dan Esai sesuai bobot persentase otomatis. Evaluasi kualitas soal lewat statistik tingkat kesulitan dan sebaran pemilih opsi A, B, C, D, hingga kosong.
+  Betulkan kuncinya, klik Nilai Ulang, dan semua nilai dihitung lagi.
   :::
 
   :::u-page-feature
   ---
   icon: i-lucide-database-backup
+  to: /referensi/backup-dan-keamanan
   ---
   #title
-  Tahan Gangguan & Auto-Backup
+  Laptop bermasalah
 
   #description
-  Jawaban siswa otomatis dicoba simpan ulang saat sinyal WiFi terputus sementara. Database SQLite dicadangkan otomatis setiap aplikasi dibuka hingga 14 salinan terakhir.
+  Cadangan harian dibuat otomatis dan disimpan untuk 14 hari pemakaian.
   :::
 ::
 
-::u-page-section{class="dark:bg-neutral-950"}
+::u-page-section
 #title
-Lengkap untuk Guru, Pengawas, maupun Siswa
+Satu keluarga aplikasi sekolah
 
-#features
-  :::u-page-feature
-  ---
-  icon: i-lucide-id-card
-  ---
-  #title
-  Cetak Kartu Peserta + PIN
+#description
+Masing-masing gratis dan bisa dipakai sendiri-sendiri.
 
-  #description
-  Cetak kartu peserta ujian satu kelas sekaligus dalam tata letak siap gunting, dilengkapi identitas sekolah, NISN, kelas dan rombel, serta PIN 6 digit.
-  :::
-
-  :::u-page-feature
-  ---
-  icon: i-lucide-smartphone
-  ---
-  #title
-  Portal CBT Siswa Nyaman di HP & Laptop
-
-  #description
-  Dilengkapi tombol Ragu-ragu (bookmark), pengatur ukuran teks (A-/A/A+), indikator status simpan real-time, bilah navigasi bawah khusus HP, serta pintasan keyboard A-D.
-  :::
-
-  :::u-page-feature
-  ---
-  icon: i-lucide-cloud-download
-  ---
-  #title
-  Sinkronisasi Google Sheets & Bank Soal Online
-
-  #description
-  Tarik data siswa dari Google Sheets dan bagikan paket Bank Soal antar-guru menggunakan arsip Markdown ber-PIN melalui repositori GitHub.
+#default
+  :::keluarga-aplikasi{ini="NILUJI"}
   :::
 ::
 
-::u-page-section{class="dark:bg-gradient-to-b from-neutral-950 to-neutral-900"}
+::u-page-section
   :::u-page-c-t-a
   ---
   links:
-    - label: Unduh NILUJI Sekarang
+    - label: Unduh NILUJI
       to: '/rilis'
       trailingIcon: i-lucide-download
-    - label: Baca Panduan Instalasi
+    - label: Baca panduan instalasi
       to: '/memulai/instalasi'
       variant: subtle
       icon: i-lucide-book-open
-    - label: Studi Kasus di permadi.dev
+    - label: Studi kasus di permadi.dev
       to: 'https://permadi.dev/id/projek/niluji'
       target: '_blank'
       variant: ghost
       icon: i-lucide-globe
-  title: Siap menyelenggarakan ujian sekolah tanpa kendala sinyal?
-  description: Gratis dan bersumber terbuka (MIT License). Unduh installer untuk Windows, Linux, atau macOS dan mulai ujian pertama Anda dalam 10 menit.
-  class: dark:bg-neutral-950
+  title: Coba dengan satu kelas dulu
+  description: Gratis dan bersumber terbuka. Tersedia untuk Windows, Linux, dan macOS.
   ---
-
-  :stars-bg
   :::
 ::

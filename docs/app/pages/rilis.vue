@@ -26,9 +26,9 @@
 	}
 
 	useSeoMeta({
-		title: "Unduh NILUJI: Installer Windows, macOS, Linux & APK Siswa",
+		title: "Unduh NILUJI: Windows, macOS, Linux, dan APK Siswa",
 		description: "Unduh gratis aplikasi ujian CBT offline NILUJI versi terbaru untuk Windows, macOS, dan Linux, APK Android untuk siswa, serta catatan perubahan setiap versi.",
-		ogTitle: "Unduh NILUJI: Installer Windows, macOS, Linux & APK Siswa",
+		ogTitle: "Unduh NILUJI: Windows, macOS, Linux, dan APK Siswa",
 		ogDescription: "Unduh gratis aplikasi ujian CBT offline NILUJI versi terbaru untuk Windows, macOS, dan Linux, APK Android untuk siswa, serta catatan perubahan setiap versi."
 	});
 
@@ -38,67 +38,30 @@
 
 	const detectedOs = ref<"windows" | "linux" | "macos">("windows");
 
-	const fallbackReleases: LocalChangelogItem[] = [
-		{
-			version: "v1.3.0",
-			title: "Keamanan Ujian, Ketepatan Nilai & Perlindungan Hasil",
-			date: "2026-11-19",
-			badgeColor: "success",
-			htmlUrl: "https://github.com/narr07/niluji/releases/tag/v1.3.0",
-			assets: [
-				{ label: "Niluji_1.3.0_x64-setup.exe", icon: "i-lucide-monitor", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_x64-setup.exe" },
-				{ label: "Niluji_1.3.0_x64_en-US.msi", icon: "i-lucide-monitor", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_x64_en-US.msi" },
-				{ label: "Niluji_1.3.0_amd64.deb", icon: "i-lucide-terminal", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_amd64.deb" },
-				{ label: "Niluji_1.3.0_amd64.AppImage", icon: "i-lucide-terminal", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_amd64.AppImage" },
-				{ label: "Niluji_1.3.0_aarch64.dmg", icon: "i-lucide-laptop", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_aarch64.dmg" },
-				{ label: "Niluji_1.3.0_x64.dmg", icon: "i-lucide-laptop", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/Niluji_1.3.0_x64.dmg" },
-				{ label: "NILUJI-Siswa-0.1.0.apk", icon: "i-lucide-smartphone", url: "https://github.com/narr07/niluji/releases/download/v1.3.0/NILUJI-Siswa-0.1.0.apk" }
-			],
-			highlights: [
-				"Setiap sesi siswa punya token rahasia, sehingga siswa tidak bisa mengubah atau mengumpulkan ujian siswa lain.",
-				"Ujian baru mewajibkan PIN, siswa hanya bisa masuk ke ujian kelasnya, dan percobaan login yang salah dibatasi.",
-				"Bobot nilai dipakai persis seperti yang diisi guru, dan Nilai Akhir menunggu sampai semua jawaban esai dinilai.",
-				"Hasil ujian tidak berubah saat Bank Soal diedit. Tombol Nilai Ulang tersedia bila kunci jawaban perlu dibetulkan.",
-				"Backup harian 14 hari, backup otomatis sebelum perubahan penting, dan pemulihan database dari menu Fitur.",
-				"Sesi yang ditinggalkan siswa dikumpulkan otomatis, dan pengawas bisa membukanya lagi dengan tambahan waktu.",
-				"PIN Export ditentukan sendiri oleh sekolah, dan impor Word mendukung opsi E."
-			]
-		},
-		{
-			version: "v1.0.1",
-			title: "Perbaikan Stabilitas, Impor Markdown & Backup Otomatis",
-			date: "2026-09-22",
-			badgeColor: "primary",
-			htmlUrl: "https://github.com/narr07/niluji/releases/tag/v1.0.1",
-			assets: [
-				{ label: "Niluji_1.0.1_x64-setup.exe", icon: "i-lucide-monitor", url: "https://github.com/narr07/niluji/releases/download/v1.0.1/Niluji_1.0.1_x64-setup.exe" },
-				{ label: "Niluji_1.0.1_x64_en-US.msi", icon: "i-lucide-monitor", url: "https://github.com/narr07/niluji/releases/download/v1.0.1/Niluji_1.0.1_x64_en-US.msi" }
-			],
-			highlights: [
-				"Perbaikan ketahanan sesi ujian ketika terdapat butir soal yang dihapus dari Bank Soal.",
-				"Penyimpanan ulang jawaban otomatis (auto-retry) ketika jaringan WiFi lokal sempat terputus sementara.",
-				"Dukungan penyisipan gambar di tengah teks pertanyaan maupun pada masing-masing opsi jawaban A-E.",
-				"Pemisahan pengaturan acak soal Pilihan Ganda dan acak soal Esai.",
-				"Ekspor Hasil Ujian per siswa berisi rincian jawaban per butir soal dan mode arsip .zip satu kelas penuh.",
-				"Impor soal mendukung 3 format: Naskah Word (.docx), CSV/Excel, dan paket Markdown (.md / .zip).",
-				"Backup database SQLite otomatis setiap aplikasi dibuka (menyimpan 14 cadangan terakhir)."
-			]
-		},
-		{
-			version: "v1.0.0",
-			title: "Rilis Awal NILUJI Desktop CBT",
-			date: "2026-09-22",
-			badgeColor: "neutral",
-			htmlUrl: "https://github.com/narr07/niluji/releases/tag/v1.0.0",
-			assets: [],
-			highlights: [
-				"Platform ujian sekolah 100% offline berbasis jaringan lokal (LAN/WiFi) dengan Nuxt 4, Tauri 2, Axum, dan SQLite.",
-				"Impor naskah soal dari Microsoft Word (.docx) beserta tabel kunci jawaban terpisah.",
-				"Fitur Tarik Data Siswa dari Google Sheets dan Tarik Soal Online dari repositori Markdown ber-PIN.",
-				"Manajemen hasil ujian berjenjang (Kelas > Mata Pelajaran > Jenis Ujian) dan ekspor nilai ke Excel (.xlsx)."
-			]
-		}
-	];
+	// Cadangan saat GitHub tidak terbaca: catatan rilis dari CHANGELOG.md saat situs dibangun, jadi versi
+	// teratasnya selalu versi yang baru dirilis. Nama installer mengikuti pola berkas tauri-action.
+	const { data: fallbackReleases } = await useAsyncData("rilis-cadangan", async () => {
+		const md = (await import("../../../CHANGELOG.md?raw")).default;
+		return uraiChangelog(md).slice(0, 10).map((r, idx): LocalChangelogItem => {
+			const unduh = `https://github.com/narr07/niluji/releases/download/v${r.versi}`;
+			const berkas = [`Niluji_${r.versi}_x64-setup.exe`, `Niluji_${r.versi}_amd64.deb`, `Niluji_${r.versi}_aarch64.dmg`, `Niluji_${r.versi}_x64.dmg`];
+			return {
+				version: `v${r.versi}`,
+				title: `NILUJI v${r.versi}`,
+				date: r.keterangan ?? "",
+				badgeColor: idx === 0 ? "success" : "primary",
+				htmlUrl: `https://github.com/narr07/niluji/releases/tag/v${r.versi}`,
+				assets: idx === 0
+					? berkas.map(b => ({
+						label: b,
+						icon: b.endsWith(".exe") ? "i-lucide-monitor" : b.endsWith(".dmg") ? "i-lucide-laptop" : "i-lucide-terminal",
+						url: `${unduh}/${b}`
+					}))
+					: [],
+				highlights: r.bagian.flatMap(x => x.butir)
+			};
+		});
+	});
 
 	const OS_LABEL = { windows: "Windows", linux: "Linux", macos: "macOS" } as const;
 	type OsKey = keyof typeof OS_LABEL;
@@ -110,7 +73,7 @@
 		return null;
 	};
 
-	const liveReleases = ref<LocalChangelogItem[]>(fallbackReleases);
+	const liveReleases = ref<LocalChangelogItem[]>(fallbackReleases.value ?? []);
 	const latestRelease = computed(() => liveReleases.value[0]);
 	const latestVersion = computed(() => latestRelease.value?.version || "");
 
@@ -161,10 +124,9 @@
 			if (!Array.isArray(data) || data.length === 0) return;
 
 			const mapped: LocalChangelogItem[] = data.map((rel, idx) => {
-				const lines = (rel.body || "")
-					.split(/\r?\n/)
-					.map(l => l.replace(/^[-*]\s+/, "").trim())
-					.filter(l => l.length > 0 && !l.startsWith("#"));
+				// Isi rilis setelah garis "---" hanya petunjuk unduh, jadi tidak ikut ditampilkan sebagai perubahan.
+				const isi = (rel.body || "").split(/^-{3,}\s*$/m)[0];
+				const lines = uraiChangelog(`## ${rel.tag_name}\n${isi}`).flatMap(r => r.bagian.flatMap(x => x.butir));
 
 				const assets = (rel.assets || [])
 					.filter(a => /\.(exe|msi|deb|AppImage|dmg|apk)$/i.test(a.name))
@@ -192,7 +154,7 @@
 			});
 
 			// Data GitHub dipakai apa adanya. Data bawaan hanya mengisi versi yang tidak dikembalikan API.
-			for (const fb of fallbackReleases) {
+			for (const fb of fallbackReleases.value ?? []) {
 				if (!mapped.some(m => m.version === fb.version)) {
 					mapped.push({ ...fb, badgeColor: "primary" });
 				}
@@ -272,7 +234,7 @@
 							Aplikasi Android untuk siswa (opsional)
 						</p>
 						<p class="text-sm text-muted">
-							Pasang di HP siswa untuk masuk ujian dengan memindai QR kartu peserta. Server ujian tetap di komputer pengawas.
+							Pasang di HP siswa untuk masuk ujian dengan memindai QR Akses Ujian di layar pengawas. Server ujian tetap di komputer pengawas.
 						</p>
 					</div>
 				</div>

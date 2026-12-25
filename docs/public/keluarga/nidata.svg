@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="NIDATA"><title>NIDATA</title><g transform="translate(0 0) scale(0.25)">
+  <rect width="256" height="256" rx="56" fill="#0E6E66"/>
+  <path d="M54.5 70V186M54.5 70L121.5 186M201.5 70V186" fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#ADDFD6"><circle cx="161.5" cy="70" r="13"/><circle cx="161.5" cy="109" r="13"/><circle cx="161.5" cy="148" r="13"/></g>
+</g></svg>

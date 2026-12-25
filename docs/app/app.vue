@@ -23,7 +23,9 @@
 			{ name: "theme-color", content: "#10b981" }
 		],
 		link: [
-			{ rel: "icon", href: `${baseURL}favicon.ico`.replace("//", "/") },
+			{ rel: "icon", type: "image/svg+xml", href: `${baseURL}favicon.svg`.replace("//", "/") },
+			{ rel: "icon", type: "image/x-icon", href: `${baseURL}favicon.ico`.replace("//", "/"), sizes: "48x48" },
+			{ rel: "apple-touch-icon", href: `${baseURL}apple-touch-icon.png`.replace("//", "/") },
 			{ rel: "canonical", href: canonical }
 		],
 		htmlAttrs: {
